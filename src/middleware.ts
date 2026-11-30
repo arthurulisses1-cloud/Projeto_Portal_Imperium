@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { ehRotaLegada } from "@/lib/rotas-legadas";
+import { VISAO_EXECUTIVA, rotaLiberadaVisaoExecutiva } from "@/lib/visao-executiva";
 
 export async function middleware(request: NextRequest) {
   // A demonstração usa apenas dados fictícios e só existe em desenvolvimento.
@@ -53,6 +54,14 @@ export async function middleware(request: NextRequest) {
   if (!user && !isAuthRoute) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
+    return NextResponse.redirect(url);
+  }
+
+  // Visão executiva sem financeiro: só as páginas liberadas; o resto volta para o Mural.
+  if (user && VISAO_EXECUTIVA.has(user.id) && !rotaLiberadaVisaoExecutiva(request.nextUrl.pathname)) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/";
+    url.search = "";
     return NextResponse.redirect(url);
   }
 

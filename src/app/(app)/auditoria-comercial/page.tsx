@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { hojeBR } from "@/lib/data-br";
 import { podeVerArea } from "@/lib/permissoes-analista";
+import { VISAO_EXECUTIVA } from "@/lib/visao-executiva";
 import { vinculoCloser } from "@/lib/closer-negocio";
 import { ehGestorDeSdrs } from "@/lib/sdr-negocio";
 import { FiltroMultiplo } from "@/components/negocio/FiltroMultiplo";
@@ -119,7 +120,8 @@ export default async function AuditoriaComercialPage({ searchParams }: { searchP
   const seg = mes === 12 ? `${ano + 1}-01` : `${ano}-${String(mes + 1).padStart(2, "0")}`;
   // RQA: só nos negócios com critério de RQA (Acrópole) e só para a gestão (o closer não vê; 18/11/2026).
   const cfgRqa = CRM_POR_NEGOCIO[atual.slug]?.rqa;
-  const veRqa = !!cfgRqa && (eu.role === "diretor" || eu.role === "lider" || eu.role === "analista");
+  // A aba RQA traz comissão por pessoa: fica fora da visão executiva.
+  const veRqa = !!cfgRqa && !VISAO_EXECUTIVA.has(user.id) && (eu.role === "diretor" || eu.role === "lider" || eu.role === "analista");
   const temEventos = Object.values(CRM_POR_NEGOCIO[atual.slug]?.canais ?? {}).includes("eventos");
   const ABAS = ["closer", "leads_outbound", "leads_inbound", ...(temEventos ? ["leads_eventos"] : []), ...(veRqa ? ["rqa"] : [])];
   const aba = ABAS.includes(searchParams.aba ?? "") ? searchParams.aba! : "reunioes";

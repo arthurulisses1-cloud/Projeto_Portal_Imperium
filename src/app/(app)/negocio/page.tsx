@@ -18,6 +18,7 @@ import { CardsValor } from "@/components/negocio/CardsValor";
 import type { FollowGravado } from "@/lib/integracoes/realizado";
 import { CRM_POR_NEGOCIO } from "@/lib/integracoes/config";
 import { buscarComissoesNegocios } from "@/lib/comissao-negocio";
+import { VISAO_EXECUTIVA } from "@/lib/visao-executiva";
 import { buscarResumoSunne, type SunneResumo } from "@/lib/sunne";
 import ContasSunne from "@/components/negocio/ContasSunne";
 import { buscarLigacoesSunne, type LigacoesResumo } from "@/lib/api4com";
@@ -129,7 +130,8 @@ export default async function NegocioDashboardPage({
     }
   }
 
-  const ehGestor = eu.role === "diretor" || atual.cargo === "head";
+  // A visão executiva entra como "head" na visão consolidada, mas não vê comissão.
+  const ehGestor = (eu.role === "diretor" || atual.cargo === "head") && !VISAO_EXECUTIVA.has(viewer.effectiveId);
   const comissao = ehGestor ? (await buscarComissoesNegocios(supabase, ano, mes, [atual.slug]))[0] : null;
 
   // Energy: a mesma visão do financeiro em kWh fechados (Sunne) contra a meta de kWh do mês.

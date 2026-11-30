@@ -19,6 +19,7 @@ import { buscarMencoesPendentes } from "@/lib/social";
 import { logErroSupabase } from "@/lib/log-erro-supabase";
 import { buscarPermissoesAnalista, type AreaAnalista } from "@/lib/permissoes-analista";
 import { ehGestorDeSdrs } from "@/lib/sdr-negocio";
+import { VISAO_EXECUTIVA, rotaLiberadaVisaoExecutiva } from "@/lib/visao-executiva";
 
 export const dynamic = "force-dynamic";
 // Tempo da função (Vercel): o botão "Sincronizar todas as integrações" do menu roda as leituras de todos os negócios.
@@ -314,6 +315,17 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // pra 2 SDRs específicos, sem virar um papel novo — não usa
   // previewPessoa de propósito, é sempre sobre a conta real logada.
 
+  // Visão executiva sem financeiro: o menu mostra só o que ela pode abrir (o middleware trava o resto).
+  const visaoExecutiva = !!user && VISAO_EXECUTIVA.has(user.id);
+  const itensDoMenu: NavEntry[] = !visaoExecutiva
+    ? itensVisiveis
+    : itensVisiveis.flatMap((i): NavEntry[] => {
+        if (i.type !== "group") return rotaLiberadaVisaoExecutiva(i.href) ? [i] : [];
+        // Gestão de Pessoas é tela de administração do Diretor.
+        const items = i.items.filter((x) => x.href !== "/gestao" && rotaLiberadaVisaoExecutiva(x.href));
+        return items.length > 0 ? [{ ...i, items }] : [];
+      });
+
   const ehExecutivo = papelVisualizado === "sdr" || papelVisualizado === "closer" || papelVisualizado === "lider";
   // Diretor também ganha a lateral (2026-08-22, a pedido) — o conteúdo já
   // degrada bem pro papel dele (Cargo/Comissão do mês reaproveitam o que
@@ -377,11 +389,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           {profile?.role === "diretor" && <PreviewPessoaSelector pessoas={pessoasPreview} atual={previewProfileId} />}
 
           <div className="overflow-y-auto p-3">
-            <AppNav items={itensVisiveis} pendencias={pendencias} destaques={destaques} />
+            <AppNav items={itensDoMenu} pendencias={pendencias} destaques={destaques} />
           </div>
 
           <NoticiasCompactas />
-          <CampanhasCompactas />
+          {!visaoExecutiva && <CampanhasCompactas />}
         </aside>
       )}
 
@@ -441,7 +453,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </footer>
       </div>
 
-      {user && <MinervaWidget role={papelVisualizado} />}
+      {user && !visaoExecutiva && <MinervaWidget role={papelVisualizado} />}
     </div>
   );
 }

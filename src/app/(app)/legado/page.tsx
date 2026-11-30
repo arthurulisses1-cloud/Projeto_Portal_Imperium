@@ -183,6 +183,8 @@ export default async function LegadoPage({ searchParams }: { searchParams: { fil
                 </div>
               )}
 
+              {meuPerfil?.role === "diretor" && (
+              <>
               <div className="mt-3 flex flex-wrap items-end gap-3">
                 <form action={salvarAdmissao} className="flex items-end gap-2">
                   <input type="hidden" name="profile_id" value={p.id} />
@@ -225,6 +227,8 @@ export default async function LegadoPage({ searchParams }: { searchParams: { fil
                   {inativo ? "Reativar" : "Desativar (saiu da empresa)"}
                 </button>
               </form>
+              </>
+              )}
             </div>
           );
         })}
