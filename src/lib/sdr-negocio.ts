@@ -10,6 +10,7 @@
 //    "RQA validada" que o closer preenche no Pipefácil: "sim" = validada, "não" = recusada, vazio =
 //    aguardando validação;
 //  - vendas em MRR e recebido: tabela vendas, onde a pessoa é o SDR (indicador) ou quem fechou.
+import { buscarDecisoesRecorrencia, type DecisaoRecorrencia } from "@/lib/auditoria-comissao";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { CanalPortal } from "@/lib/integracoes/config";
 import type { AuditoriaGravada, LeadAuditoria } from "@/lib/integracoes/auditoria";
@@ -387,7 +388,14 @@ export async function vinculoPreVendas(
 }
 
 /** A venda gera recorrência? Match Sales: plano pago de uma vez só gera depois do período pago; sinal aguarda o restante (pura). */
-export function recorrenciaDaVenda(i: Pick<ItemComissao, "recebido" | "mrr" | "tipoContrato" | "implantacao" | "primeiroContrato" | "data">, hoje: string, detectarPrepago: boolean): { gera: boolean; texto: string } {
+export function recorrenciaDaVenda(i: Pick<ItemComissao, "recebido" | "mrr" | "tipoContrato" | "implantacao" | "primeiroContrato" | "data" | "decisaoRecorrencia">, hoje: string, detectarPrepago: boolean): { gera: boolean; texto: string } {
+  // A decisão do Diretor na auditoria vale mais que a regra.
+  const d = i.decisaoRecorrencia;
+  if (d?.recorrencia === "nao_gera") return { gera: false, texto: "Não · definido na auditoria" };
+  if (d?.recorrencia === "gera") {
+    const futuro = !!d.inicio && hoje.slice(0, 7) < d.inicio.slice(0, 7);
+    return { gera: true, texto: "Sim · " + (futuro ? "a partir de " + d.inicio!.slice(5, 7) + "/" + d.inicio!.slice(0, 4) : "mensal") + " (auditoria)" };
+  }
   if (!(Number(i.mrr) > 0) || !i.primeiroContrato) return { gera: false, texto: "Não · sem mensalidade" };
   if (!detectarPrepago) return { gera: true, texto: "Sim · mensal" };
   const dados = { valor: i.recebido, mrr: i.mrr, valor_implantacao: i.implantacao, tipo_contrato: i.tipoContrato };
@@ -432,6 +440,8 @@ export type ContratoCarteira = {
   sinal: boolean;
   /** Venda em dupla (Match Sales): o % da pessoa é a metade da taxa dela. */
   dupla?: boolean;
+  /** Decisão do Diretor na auditoria sobre a recorrência deste contrato. */
+  decisao?: DecisaoRecorrencia | null;
 };
 
 /**
@@ -499,6 +509,9 @@ type LinhaVendaCarteira = {
   tipo_contrato?: string | null;
   /** Match Sales: segundo vendedor da dupla (co-responsável do lead). */
   co_closer_id?: string | null;
+  id?: string;
+  /** Decisão da auditoria sobre a recorrência (preenchida por quem lê as vendas). */
+  decisao?: DecisaoRecorrencia | null;
 };
 
 /**
@@ -568,6 +581,7 @@ export function montarCarteira(
       c.sinal = c.mesesPagos === 1 && ehSinalDePlano({ valor: Number(v.valor), mrr: Number(v.mrr), valor_implantacao: v.valor_implantacao, tipo_contrato: v.tipo_contrato });
     }
     c.dupla = !!v.co_closer_id && v.co_closer_id !== v.profile_id;
+    if (v.decisao) c.decisao = v.decisao;
     c.ultimo = v.data;
     c.mrr = Number(v.mrr);
     c.canal = v.canal ?? c.canal;
@@ -580,8 +594,16 @@ export function montarCarteira(
       const taxa = c.papel === "closer" && dezSempre && !c.comIndicador ? 10 : c.papel === "head" ? 0 : pctDe(c.papel, c.canal, c.comIndicador);
       const pct = c.papel === "head" && gestao ? (gestao.diretorDe && c.dupla ? gestao.pct / 2 : gestao.pct) : (c.papel === "closer" && c.dupla ? taxa / 2 : taxa) + (c.somaGestao && gestao ? (c.gestaoCheia ? gestao.pct : gestao.pct / 2) : 0);
       // Contrato pago de uma vez: não gera recorrência até o fim do período pago (só vigora se houver renovação).
+      const recente = (data: string) => data.startsWith(mesAtual) || data.startsWith(mesAnterior);
+      const d = c.decisao;
+      if (d) {
+        // Decisão da auditoria: vale no lugar do "pago antecipado" e do "pagamento parcial".
+        const inicio = d.inicio?.slice(0, 7) ?? null;
+        const ativo = d.recorrencia === "gera" && !(inicio && mesAtual < inicio) && (recente(c.ultimo) || (!!inicio && recente(inicio)));
+        return { ...c, pct, porMes: (c.mrr * pct) / 100, ativo, antecipado: false, sinal: false };
+      }
       const antecipado = !!c.pagoAte && hoje < c.pagoAte;
-      const ativo = !antecipado && !c.sinal && (c.ultimo.startsWith(mesAtual) || c.ultimo.startsWith(mesAnterior));
+      const ativo = !antecipado && !c.sinal && recente(c.ultimo);
       return { ...c, pct, porMes: (c.mrr * pct) / 100, ativo, antecipado };
     })
     .sort((x, y) => Number(y.ativo) - Number(x.ativo) || Number(y.antecipado) - Number(x.antecipado) || y.mrr - x.mrr);
@@ -607,10 +629,17 @@ export async function buscarCarteira(
       .range(0, 4999);
   // tipo_contrato é da migration 0117: sem ela, lê sem a coluna e o plano sai só pelo valor.
   // co_closer_id (dupla) é da migration 0121.
-  let { data, error } = await consulta("data, cliente, crm_deal_id, mrr, valor, canal, profile_id, indicador_id, primeiro_contrato, valor_implantacao, produto, tipo_contrato, co_closer_id", true);
-  if (error) ({ data, error } = await consulta("data, cliente, crm_deal_id, mrr, valor, canal, profile_id, indicador_id, primeiro_contrato, valor_implantacao, produto, tipo_contrato"));
-  if (error) ({ data, error } = await consulta("data, cliente, crm_deal_id, mrr, valor, canal, profile_id, indicador_id, primeiro_contrato, valor_implantacao, produto"));
-  return montarCarteira((data ?? []) as unknown as LinhaVendaCarteira[], profileId, hoje, pctDe, detectarPrepago, dezSempre);
+  let { data, error } = await consulta("id, data, cliente, crm_deal_id, mrr, valor, canal, profile_id, indicador_id, primeiro_contrato, valor_implantacao, produto, tipo_contrato, co_closer_id", true);
+  if (error) ({ data, error } = await consulta("id, data, cliente, crm_deal_id, mrr, valor, canal, profile_id, indicador_id, primeiro_contrato, valor_implantacao, produto, tipo_contrato"));
+  if (error) ({ data, error } = await consulta("id, data, cliente, crm_deal_id, mrr, valor, canal, profile_id, indicador_id, primeiro_contrato, valor_implantacao, produto"));
+  return montarCarteira(await comDecisoes(admin, (data ?? []) as unknown as LinhaVendaCarteira[], detectarPrepago), profileId, hoje, pctDe, detectarPrepago, dezSempre);
+}
+
+/** Junta a cada venda a decisão da auditoria sobre a recorrência (só no Match Sales). */
+async function comDecisoes(admin: SupabaseClient, vendas: LinhaVendaCarteira[], ehMatch: boolean): Promise<LinhaVendaCarteira[]> {
+  if (!ehMatch || vendas.length === 0) return vendas;
+  const decisoes = await buscarDecisoesRecorrencia(admin);
+  return vendas.map((v) => ({ ...v, decisao: (v.id ? decisoes.get(v.id) : null) ?? null }));
 }
 
 /** Carteira de recorrência do Head do Match Sales: contratos do time com 2% de gestão; onde ele é da dupla, o fechamento + 1% de gestão; sozinho, só o fechamento. */
@@ -626,12 +655,12 @@ export async function buscarCarteiraGestao(
   comoDiretor = false,
 ): Promise<ContratoCarteira[]> {
   const consulta = (colunas: string) => admin.from("vendas").select(colunas).eq("negocio_id", negocioId).gt("mrr", 0).order("data").range(0, 4999);
-  const base = "data, cliente, crm_deal_id, mrr, valor, canal, profile_id, indicador_id, primeiro_contrato, valor_implantacao, produto";
+  const base = "id, data, cliente, crm_deal_id, mrr, valor, canal, profile_id, indicador_id, primeiro_contrato, valor_implantacao, produto";
   let { data, error } = await consulta(base + ", tipo_contrato, co_closer_id");
   if (error) ({ data, error } = await consulta(base + ", tipo_contrato"));
   if (error) ({ data, error } = await consulta(base));
   const { data: perfis } = await admin.from("profiles").select("id, full_name, role, ativo");
   const nomes = new Map((perfis ?? []).map((p) => [p.id as string, (p.full_name as string).split(" ")[0]] as const));
   const diretorId = ((perfis ?? []).find((p) => p.role === "diretor" && p.ativo)?.id as string | undefined) ?? null;
-  return montarCarteira((data ?? []) as unknown as LinhaVendaCarteira[], headId, hoje, pctDe, detectarPrepago, false, { pct: pctGestao, nomes, diretorId, ...(comoDiretor ? { diretorDe: headId } : {}) });
+  return montarCarteira(await comDecisoes(admin, (data ?? []) as unknown as LinhaVendaCarteira[], detectarPrepago), headId, hoje, pctDe, detectarPrepago, false, { pct: pctGestao, nomes, diretorId, ...(comoDiretor ? { diretorDe: headId } : {}) });
 }

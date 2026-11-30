@@ -269,9 +269,15 @@ export function CarteiraRecorrencia({ carteira, titulo = "Minha carteira · reco
                   <td className="num py-1.5 text-right tabular-nums text-stone-400">
                     {c.pct}%{c.dupla && <span className="ml-1 text-[10px] text-stone-500">dupla</span>}
                   </td>
-                  <td className="num py-1.5 text-right tabular-nums text-stone-100">{c.antecipado || c.sinal ? "—" : moeda(c.porMes)}</td>
+                  <td className="num py-1.5 text-right tabular-nums text-stone-100">{c.antecipado || c.sinal || (c.decisao && !c.ativo) ? "—" : moeda(c.porMes)}</td>
                   <td className={`max-w-[240px] py-1.5 text-right text-xs leading-snug ${c.ativo ? "text-success-bright" : c.antecipado || c.sinal ? "text-amber-400" : "text-stone-500"}`}>
-                    {c.antecipado && c.pagoAte
+                    {c.decisao && !c.ativo
+                      ? c.decisao.recorrencia === "nao_gera"
+                        ? "Sem recorrência · auditoria"
+                        : c.decisao.inicio && c.decisao.inicio.slice(0, 7) > c.ultimo.slice(0, 7)
+                          ? `Recorrência a partir de ${c.decisao.inicio.slice(5, 7)}/${c.decisao.inicio.slice(0, 4)} · auditoria`
+                          : "Sem lançamento"
+                      : c.antecipado && c.pagoAte
                       ? `Pago ${c.mesesPagos} meses · recorrência a partir de ${c.pagoAte.slice(5, 7)}/${c.pagoAte.slice(0, 4)}`
                       : c.sinal
                         ? "Pagamento parcial · aguarda o restante"

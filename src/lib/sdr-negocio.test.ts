@@ -326,6 +326,17 @@ describe("lead repassado pelo BDR (Match Sales)", () => {
 
 describe("recorrenciaDaVenda (o que gera a comissão do mês)", () => {
   const base = { data: "2026-11-18", primeiroContrato: true };
+  it("a decisão da auditoria vale mais que a regra, na venda e na carteira", () => {
+    const parcial = { ...base, recebido: 650, mrr: 105.61, tipoContrato: "anual", implantacao: null };
+    expect(recorrenciaDaVenda({ ...parcial, decisaoRecorrencia: { recorrencia: "gera", inicio: "2027-01-01" } }, "2026-11-18", true).texto).toBe("Sim · a partir de 01/2027 (auditoria)");
+    expect(recorrenciaDaVenda({ ...parcial, decisaoRecorrencia: { recorrencia: "nao_gera", inicio: null } }, "2026-11-18", true).gera).toBe(false);
+    const venda = { data: "2026-11-16", cliente: "G", crm_deal_id: "g", mrr: 105.61, valor: 650, canal: "outbound", profile_id: "p", indicador_id: null, primeiro_contrato: true, tipo_contrato: "anual" };
+    const com = (decisao: { recorrencia: "gera" | "nao_gera"; inicio: string | null }, hoje: string) => montarCarteira([{ ...venda, decisao }], "p", hoje, () => 10, true)[0];
+    expect(com({ recorrencia: "gera", inicio: null }, "2026-11-18")).toMatchObject({ ativo: true, sinal: false });
+    expect(com({ recorrencia: "gera", inicio: "2027-02-01" }, "2026-11-18").ativo).toBe(false);
+    expect(com({ recorrencia: "gera", inicio: "2027-02-01" }, "2027-02-10").ativo).toBe(true);
+    expect(com({ recorrencia: "nao_gera", inicio: null }, "2026-11-18")).toMatchObject({ ativo: false, sinal: false, antecipado: false });
+  });
   it("anual pago à vista: não gera recorrência até o fim do período", () => {
     const r = recorrenciaDaVenda({ ...base, recebido: 4490.7, mrr: 374.22, tipoContrato: "anual", implantacao: null }, "2026-11-18", true);
     expect(r.gera).toBe(false);

@@ -14,6 +14,7 @@ import { buscarComissaoEnergia, vinculoEnergia } from "@/lib/energy-time";
 import { ComissaoEnergiaDiretor, ComissaoEnergiaExecutivo, ComissaoEnergiaHead } from "@/components/negocio/ComissaoEnergia";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { buscarMeuFixo } from "@/lib/dre-negocios";
+import { buscarAuditoria } from "@/lib/auditoria-comissao";
 import ResumoMesPessoal from "@/components/negocio/ResumoMesPessoal";
 
 export const dynamic = "force-dynamic";
@@ -169,6 +170,16 @@ export default async function ComissaoNegocioPage({ searchParams }: { searchPara
     blocoGestaoMatch = <CarteiraRecorrencia carteira={carteiraGestao} titulo="Carteira do time · recorrência" />;
   }
 
+  // Diretor: aviso dos casos do Match que esperam revisão neste mês.
+  let casosPendentes = 0;
+  if (matchDoDiretor && (!foco || foco.slug === "matchsales")) {
+    try {
+      casosPendentes = (await buscarAuditoria(createAdminClient(), matchDoDiretor.id, ano, mes)).casos.filter((c) => !c.resolvido).length;
+    } catch (e) {
+      console.error("Auditoria de comissão indisponível", e);
+    }
+  }
+
   // Maximus Energy: comissão da primeira fatura de cada conta ganha na Sunne (o executivo vê só as dele; Head e Diretor, o time).
   let blocoEnergia: React.ReactNode = null;
   let energiaDoHead: number | null = null; // comissão do Head do Energy (individual + time), para o total do mês
@@ -250,6 +261,12 @@ export default async function ComissaoNegocioPage({ searchParams }: { searchPara
             ))}
           </ul>
         </div>
+      )}
+
+      {casosPendentes > 0 && (
+        <Link href={`/auditoria-comissao?mes=${ano}-${String(mes).padStart(2, "0")}`} className="block rounded-lg border border-amber-400/50 bg-imperium-surface p-3 text-sm text-amber-300 hover:border-amber-400">
+          {casosPendentes} {casosPendentes === 1 ? "venda dos Galácticos espera" : "vendas dos Galácticos esperam"} sua auditoria antes do fechamento →
+        </Link>
       )}
 
       <p className="text-xs text-stone-500">

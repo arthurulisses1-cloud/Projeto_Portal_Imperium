@@ -101,6 +101,7 @@ const NAV_ITEMS: NavConfigEntry[] = [
     area: "financeiro",
     items: [
       { href: "/comissao-negocio", label: "Comissão do Mês" },
+      { href: "/auditoria-comissao", label: "Auditoria de Comissão", roles: ["diretor"] },
       { href: "/financeiro-negocio", label: "Financeiro por Negócio" },
       { href: "/dre-negocios", label: "DRE dos Negócios" },
       { href: "/bonus-conduta", label: "Auxílio Transporte" },

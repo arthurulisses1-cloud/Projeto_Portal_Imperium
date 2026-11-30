@@ -20,6 +20,7 @@
 //
 // Ainda NÃO modelado: BDR por SQL da Vorp (R$ 10 inbound / R$ 20 outbound; a
 // validação fica para o fim do mês).
+import { buscarDecisoesRecorrencia, type DecisaoRecorrencia } from "@/lib/auditoria-comissao";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -334,6 +335,8 @@ export type ItemComissao = {
   ajustado?: boolean;
   /** Data (YYYY-MM-DD) em que esta comissão foi marcada como paga. */
   pagoEm?: string | null;
+  /** Decisão do Diretor na auditoria sobre a recorrência desta venda. */
+  decisaoRecorrencia?: DecisaoRecorrencia | null;
 };
 
 export type ComissaoPessoa = {
@@ -417,6 +420,16 @@ export async function buscarComissoesNegocios(supabase: SupabaseClient, ano: num
       }
     } catch (e) {
       console.error("buscarComissoesNegocios: etapa de Ganho do Match indisponível:", e);
+    }
+  }
+
+  // Match: decisões da auditoria sobre a recorrência (lidas à parte: a tabela é só do Diretor).
+  let decisoes = new Map<string, DecisaoRecorrencia>();
+  if (idsMatch.length > 0) {
+    try {
+      decisoes = await buscarDecisoesRecorrencia(createAdminClient());
+    } catch (e) {
+      console.error("buscarComissoesNegocios: decisões da auditoria indisponíveis:", e);
     }
   }
 
@@ -511,6 +524,7 @@ export async function buscarComissoesNegocios(supabase: SupabaseClient, ano: num
           primeiroContrato: v.primeiro_contrato ?? true,
           ajustado: !!ajuste && ajuste.valor !== null && ajuste.valor !== undefined,
           pagoEm: ajuste?.pago_em ?? null,
+          decisaoRecorrencia: decisoes.get(v.id as string) ?? null,
         });
         porPessoa.set(l.beneficiarioId, pessoa);
       }
