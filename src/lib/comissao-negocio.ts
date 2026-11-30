@@ -24,6 +24,7 @@
 import { buscarDecisoesRecorrencia, type DecisaoRecorrencia } from "@/lib/auditoria-comissao";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { buscarAReceber, recebidoNaVenda, type AReceber } from "@/lib/comissao-a-receber";
 import { buscarValidacoes, type ValidacaoRecorrencia } from "@/lib/recorrencia-validacoes";
 
 export type Canal = "outbound" | "inbound" | "indicacao" | "eventos";
@@ -297,6 +298,28 @@ export function comissaoDaVenda(slug: string, venda: VendaParaComissao, ctx: Con
   return linhas;
 }
 
+/**
+ * Comissão do restante de uma venda paga em partes: a do total recebido menos a do que já tinha entrado (`venda.valor`).
+ * Assim a faixa de implantação conta uma vez só no contrato (pura).
+ */
+export function partesDoRestante(slug: string, venda: VendaParaComissao, ctx: ContextoNegocio, restante: number): { profileId: string; papel: PapelComissao; pct: number; valor: number }[] {
+  const porPessoa = new Map<string, { profileId: string; papel: PapelComissao; valor: number }>();
+  const somar = (valor: number, sinal: 1 | -1) => {
+    for (const l of comissaoDaVenda(slug, { ...venda, valor, valorAntecipado: valor }, ctx)) {
+      if (!l.beneficiarioId) continue;
+      const p = porPessoa.get(l.beneficiarioId) ?? { profileId: l.beneficiarioId, papel: l.papel, valor: 0 };
+      p.valor += sinal * l.valor;
+      porPessoa.set(l.beneficiarioId, p);
+    }
+  };
+  somar(venda.valor + restante, 1);
+  somar(venda.valor, -1);
+  return Array.from(porPessoa.values())
+    .map((p) => ({ ...p, valor: Math.round(p.valor * 100) / 100, pct: Math.round((p.valor / restante) * 10000) / 100 }))
+    .filter((p) => p.valor > 0)
+    .sort((a, b) => b.valor - a.valor);
+}
+
 /** Finance: comissão base sobre a margem (6% do pago ao cliente) + deságio (excedente da comissão recebida). */
 function comissaoFinance(venda: VendaParaComissao, ctx: ContextoNegocio): LinhaComissao[] {
   const linhas: LinhaComissao[] = [];
@@ -380,7 +403,7 @@ export type ItemComissao = {
   pct: number;
   base: number;
   valor: number;
-  tipo?: "base" | "desagio" | "implantacao" | "recorrencia";
+  tipo?: "base" | "desagio" | "implantacao" | "recorrencia" | "restante";
   /** Linha da parte de CRM de uma venda da Acrópole. */
   crm?: boolean;
   /** Regra de CRM da venda (define a recorrência dela). */
@@ -447,7 +470,19 @@ export async function buscarComissoesNegocios(supabase: SupabaseClient, ano: num
     supabase.from("profiles").select("id, full_name"),
   ]);
 
-  const vendas = (vendasBruto.data ?? []) as unknown as Record<string, any>[]; // eslint-disable-line @typescript-eslint/no-explicit-any
+  // Vendas pagas em partes: no mês da venda vale o que tinha entrado; o restante entra no mês em que o Diretor libera.
+  let aReceber: AReceber[] = [];
+  try {
+    aReceber = (await buscarAReceber(createAdminClient())).lista;
+  } catch (e) {
+    console.error("buscarComissoesNegocios: valores a receber indisponíveis:", e);
+  }
+  const registroPor = new Map(aReceber.map((r) => [r.venda_id, r] as const));
+  const vendas = ((vendasBruto.data ?? []) as unknown as Record<string, any>[]).map((v) => { // eslint-disable-line @typescript-eslint/no-explicit-any
+    const r = registroPor.get(v.id as string);
+    if (!r) return v;
+    return { ...v, valor: recebidoNaVenda(Number(v.valor), r), valor_antecipado: v.valor_antecipado === null ? null : recebidoNaVenda(Number(v.valor_antecipado), r) };
+  });
 
   // Finance: vendas do fundo do Matri (lidas à parte, pelo lead de origem; a RLS não pode esconder o fundo de ninguém).
   const fundoMatriPorVenda = new Map<string, { sdrId: string | null; closerId: string | null }>();
@@ -532,7 +567,8 @@ export async function buscarComissoesNegocios(supabase: SupabaseClient, ano: num
     const cargoDe = new Map(membrosN.map((m) => [m.profile_id as string, m.cargo as string]));
 
     const doNegocio = (vendas ?? []).filter((v) => v.negocio_id === n.id);
-    const recebido = doNegocio.reduce((s, v) => s + Number(v.valor), 0);
+    const liberados = aReceber.filter((r) => r.negocio_id === n.id && r.liberado_mes === inicio);
+    const recebido = doNegocio.reduce((s, v) => s + Number(v.valor), 0) + liberados.reduce((s, r) => s + r.valor, 0);
     const porPessoa = new Map<string, ComissaoPessoa>();
     const temRegra = percentuais(n.slug, { id: "", valor: 0, canal: null, closerId: "", closerCargo: null, indicadorId: null }) !== null;
 
@@ -616,6 +652,18 @@ export async function buscarComissoesNegocios(supabase: SupabaseClient, ano: num
         pessoa.porPapel[papel] = (pessoa.porPapel[papel] ?? 0) + valor;
         // recebido 0: a recorrência não é uma venda do mês.
         pessoa.itens.push({ vendaId: "rec:" + r.id, data: r.mes, cliente: r.cliente, papel, pct: Number(parte.pct), base: r.base, valor, tipo: "recorrencia", recebido: 0, mrr: r.base, tipoContrato: null, implantacao: null, primeiroContrato: false });
+        porPessoa.set(parte.profile_id, pessoa);
+      }
+    }
+
+    for (const r of liberados) {
+      for (const parte of r.valores) {
+        const pessoa = porPessoa.get(parte.profile_id) ?? { id: parte.profile_id, nome: nomePor.get(parte.profile_id) ?? "—", total: 0, pago: 0, porPapel: {}, itens: [] };
+        const papel = parte.papel as PapelComissao;
+        const valor = Number(parte.valor);
+        pessoa.total += valor;
+        pessoa.porPapel[papel] = (pessoa.porPapel[papel] ?? 0) + valor;
+        pessoa.itens.push({ vendaId: "res:" + r.venda_id, data: inicio, cliente: r.cliente, papel, pct: Number(parte.pct), base: r.valor, valor, tipo: "restante", recebido: r.valor, mrr: null, tipoContrato: null, implantacao: null, primeiroContrato: false });
         porPessoa.set(parte.profile_id, pessoa);
       }
     }

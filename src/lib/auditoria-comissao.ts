@@ -1,6 +1,7 @@
 // Auditoria de comissão: separa as vendas do Match Sales que não seguem à risca a regra básica (o recebido é a
 // implantação + 1ª mensalidade, ou o contrato inteiro) para o Diretor explicar e, se preciso, corrigir no fechamento do mês.
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { buscarAReceber, crmComRestante } from "@/lib/comissao-a-receber";
 
 /** Diferença aceita como arredondamento do CRM. */
 const FOLGA = 1;
@@ -170,6 +171,15 @@ export async function buscarAuditoria(admin: SupabaseClient, negocioId: string, 
     primeiroContrato: (v.primeiro_contrato as boolean | null) ?? true,
     temVendedor: !!v.profile_id,
   }));
+  const registros = new Map((await buscarAReceber(admin)).lista.map((r) => [r.venda_id, r] as const));
   const porVenda = new Map(((revisoes.data ?? []) as unknown as RevisaoAuditoria[]).map((r) => [r.venda_id, r] as const));
+  // O restante registrado no CRM era esperado: não reabre o caso.
+  for (const v of todas) {
+    const registro = registros.get(v.vendaId);
+    const revisao = porVenda.get(v.vendaId);
+    if (registro && revisao?.dados && crmComRestante(v.valor, registro) && Number(revisao.dados.valor) === registro.valor_na_venda) {
+      porVenda.set(v.vendaId, { ...revisao, dados: { ...revisao.dados, valor: v.valor } });
+    }
+  }
   return { casos: montarCasos(todas, `${ano}-${String(mes).padStart(2, "0")}`, porVenda), semTabela: !!revisoes.error };
 }

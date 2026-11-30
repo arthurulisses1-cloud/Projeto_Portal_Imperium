@@ -188,7 +188,7 @@ export function TabelaComissaoMes({ itens, hoje, detectarPrepago }: { itens: Ite
             </thead>
             <tbody>
               {linhas.map((l) => {
-                const r = recorrenciaDaVenda(l, hoje, detectarPrepago);
+                const r = l.tipo === "restante" ? { gera: true, texto: "Restante de venda anterior, liberado neste mês" } : recorrenciaDaVenda(l, hoje, detectarPrepago);
                 const normais = l.partes.filter((p) => p.tipo !== "implantacao");
                 const extra = l.partes.filter((p) => p.tipo === "implantacao");
                 return (

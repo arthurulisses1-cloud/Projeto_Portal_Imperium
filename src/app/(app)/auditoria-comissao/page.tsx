@@ -5,10 +5,13 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { hojeBR } from "@/lib/data-br";
 import { buscarAuditoria, valoresEsperados, type CasoAuditoria } from "@/lib/auditoria-comissao";
 import { buscarComissoesNegocios } from "@/lib/comissao-negocio";
-import { recorrenciaDaVenda } from "@/lib/sdr-negocio";
+import { recorrenciaDaVenda, somaMesesData } from "@/lib/sdr-negocio";
 import { buscarRecorrenciasDoMes } from "@/lib/recorrencia-mes";
 import { ValidacaoRecorrencias } from "@/components/negocio/Recorrencia";
-import { salvarRevisao } from "./actions";
+import { buscarAReceber, type AReceber } from "@/lib/comissao-a-receber";
+import { buscarItensAReceber } from "@/lib/a-receber-mes";
+import { LiberacaoAReceber } from "@/components/negocio/AReceber";
+import { liberarRestante, salvarRevisao } from "./actions";
 import { validarRecorrencia } from "./recorrencia-actions";
 
 export const dynamic = "force-dynamic";
@@ -21,7 +24,8 @@ const campo = "mt-1 w-full rounded border border-imperium-line bg-transparent px
 
 type Parte = { profileId: string; nome: string; papel: string; total: number; ajustado: boolean; pago: boolean };
 
-function Caso({ caso, partes, ajustes, hoje, semTabela }: { caso: CasoAuditoria; partes: Parte[]; ajustes: Map<string, number>; hoje: string; semTabela: boolean }) {
+function Caso({ caso, partes, ajustes, hoje, semTabela, registro, semRestante }: { caso: CasoAuditoria; partes: Parte[]; ajustes: Map<string, number>; hoje: string; semTabela: boolean; registro: AReceber | undefined; semRestante: boolean }) {
+  const proximoMes = somaMesesData(caso.data.slice(0, 7) + "-01", 1).slice(0, 7);
   const esperado = valoresEsperados(caso);
   const decisao = caso.revisao?.recorrencia ? { recorrencia: caso.revisao.recorrencia, inicio: caso.revisao.recorrencia_inicio } : null;
   const recorrencia = recorrenciaDaVenda({ ...caso, recebido: caso.valor, decisaoRecorrencia: decisao }, hoje, true);
@@ -50,7 +54,7 @@ function Caso({ caso, partes, ajustes, hoje, semTabela }: { caso: CasoAuditoria;
 
       <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-5">
         {dado("Recebido", moeda(caso.valor))}
-        {dado("Implantação", caso.implantacao === null ? "em branco" : moeda(caso.implantacao))}
+        {dado("Implantação", caso.implantacao === null ? "sem cobrança" : moeda(caso.implantacao))}
         {dado("MRR", caso.mrr === null ? "em branco" : moeda(caso.mrr))}
         {dado("Contrato", caso.tipoContrato ?? "em branco")}
         {esperado ? dado("Entrada / inteiro", `${moeda(esperado.entrada)} / ${moeda(esperado.inteiro)}`) : dado("Entrada / inteiro", "—")}
@@ -94,6 +98,32 @@ function Caso({ caso, partes, ajustes, hoje, semTabela }: { caso: CasoAuditoria;
             </select>
           </label>
         </div>
+
+        {registro?.liberado_mes ? (
+          <p className="text-xs text-success-bright">
+            Restante de {moeda(registro.valor)} recebido e liberado em {registro.liberado_mes.slice(5, 7)}/{registro.liberado_mes.slice(0, 4)}. Para corrigir, desfaça a liberação nesse mês.
+          </p>
+        ) : (
+          !semRestante && (
+            <fieldset className="rounded border border-imperium-line/60 p-3">
+              <legend className="px-1 text-xs text-stone-300">Ainda falta receber desta venda?</legend>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="block text-xs text-stone-400">
+                  Quanto ainda vai entrar (R$)
+                  <input name="falta_valor" inputMode="decimal" placeholder="em branco = nada" defaultValue={registro ? registro.valor.toFixed(2).replace(".", ",") : ""} className={campo} />
+                </label>
+                <label className="block text-xs text-stone-400">
+                  Previsto para
+                  <input type="month" name="falta_mes" min={proximoMes} defaultValue={registro?.mes_previsto.slice(0, 7) ?? proximoMes} className={campo} />
+                </label>
+              </div>
+              <p className="mt-2 text-[11px] text-stone-500">
+                A comissão deste mês fica sobre {moeda(registro?.valor_na_venda ?? caso.valor)}, mesmo que o valor mude no CRM. Salve aqui <strong>antes</strong> de somar o restante no Pipefácil. No mês
+                previsto, confirme o recebimento para liberar a comissão do restante.
+              </p>
+            </fieldset>
+          )
+        )}
 
         {partes.length > 0 && (
           <div>
@@ -155,10 +185,12 @@ export default async function AuditoriaComissaoPage({ searchParams }: { searchPa
 
   const admin = createAdminClient();
   const { data: match } = await admin.from("negocios").select("id").eq("slug", "matchsales").single();
-  const [{ casos, semTabela }, comissoes, recorrencias] = await Promise.all([
+  const [{ casos, semTabela }, comissoes, recorrencias, restantes, itensRestantes] = await Promise.all([
     buscarAuditoria(admin, match!.id as string, ano, mes),
     buscarComissoesNegocios(supabase, ano, mes, ["matchsales"]),
     buscarRecorrenciasDoMes(admin, ano, mes),
+    buscarAReceber(admin),
+    buscarItensAReceber(admin, `${ano}-${pad(mes)}`),
   ]);
 
   const idsCasos = casos.map((c) => c.vendaId);
@@ -216,6 +248,12 @@ export default async function AuditoriaComissaoPage({ searchParams }: { searchPa
         </p>
       )}
 
+      {restantes.semTabela && (
+        <p className="rounded border border-amber-400/40 bg-imperium-surface p-3 text-sm text-amber-300">Para registrar o que ainda falta receber de uma venda, falta rodar a migration 0126 no banco.</p>
+      )}
+
+      <LiberacaoAReceber itens={itensRestantes.itens} mes={`${ano}-${pad(mes)}`} mesLabel={MESES[mes]} mesFuturo={`${ano}-${pad(mes)}` > hoje.slice(0, 7)} acao={liberarRestante} />
+
       <ValidacaoRecorrencias itens={recorrencias.itens} mes={`${ano}-${pad(mes)}`} semTabela={recorrencias.semTabela} mesFuturo={`${ano}-${pad(mes)}` > hoje.slice(0, 7)} acao={validarRecorrencia} />
 
       <h2 className="font-display text-lg text-gold-bright">Vendas fora da regra · Galácticos</h2>
@@ -224,7 +262,7 @@ export default async function AuditoriaComissaoPage({ searchParams }: { searchPa
       </p>
 
       {casos.map((c) => (
-        <Caso key={c.vendaId} caso={c} partes={partesDa(c.vendaId)} ajustes={ajustesPor.get(c.vendaId) ?? new Map()} hoje={hoje} semTabela={semTabela} />
+        <Caso key={c.vendaId} caso={c} partes={partesDa(c.vendaId)} ajustes={ajustesPor.get(c.vendaId) ?? new Map()} hoje={hoje} semTabela={semTabela} registro={restantes.lista.find((r) => r.venda_id === c.vendaId)} semRestante={restantes.semTabela} />
       ))}
     </main>
   );

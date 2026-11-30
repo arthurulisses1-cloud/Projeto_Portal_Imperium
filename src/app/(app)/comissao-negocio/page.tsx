@@ -17,6 +17,8 @@ import { buscarMeuFixo } from "@/lib/dre-negocios";
 import { buscarAuditoria } from "@/lib/auditoria-comissao";
 import { buscarRecorrenciasDoMes, NEGOCIOS_COM_RECORRENCIA, type ItemRecorrencia } from "@/lib/recorrencia-mes";
 import { MinhaRecorrencia } from "@/components/negocio/Recorrencia";
+import { buscarItensAReceber, type ItemAReceber } from "@/lib/a-receber-mes";
+import { MinhaParteAReceber } from "@/components/negocio/AReceber";
 import ResumoMesPessoal from "@/components/negocio/ResumoMesPessoal";
 
 export const dynamic = "force-dynamic";
@@ -105,6 +107,13 @@ export default async function ComissaoNegocioPage({ searchParams }: { searchPara
   } catch (e) {
     console.error("Recorrências do mês indisponíveis", e);
   }
+  let restantes: ItemAReceber[] = [];
+  try {
+    restantes = (await buscarItensAReceber(createAdminClient(), `${ano}-${String(mes).padStart(2, "0")}`)).itens;
+  } catch (e) {
+    console.error("Valores a receber indisponíveis", e);
+  }
+  const restantesPendentes = restantes.filter((i) => !i.liberado_mes).length;
   const minhaParte = (slugs: string[], status: "confirmada" | "pendente") =>
     recorrencias.filter((i) => slugs.includes(i.slug) && i.status === status).reduce((s, i) => s + (i.partes.find((p) => p.profileId === user.id)?.valor ?? 0), 0);
   // Confirmada vem do mesmo cálculo da comissão; aguardando, da lista do mês.
@@ -292,6 +301,12 @@ export default async function ComissaoNegocioPage({ searchParams }: { searchPara
         </Link>
       )}
 
+      {ehDiretor && restantesPendentes > 0 && (
+        <Link href={`/auditoria-comissao?mes=${ano}-${String(mes).padStart(2, "0")}`} className="block rounded-lg border border-amber-400/50 bg-imperium-surface p-3 text-sm text-amber-300 hover:border-amber-400">
+          {restantesPendentes} {restantesPendentes === 1 ? "valor a receber aguarda" : "valores a receber aguardam"} sua confirmação de pagamento →
+        </Link>
+      )}
+
       {casosPendentes > 0 && (
         <Link href={`/auditoria-comissao?mes=${ano}-${String(mes).padStart(2, "0")}`} className="block rounded-lg border border-amber-400/50 bg-imperium-surface p-3 text-sm text-amber-300 hover:border-amber-400">
           {casosPendentes} {casosPendentes === 1 ? "venda dos Galácticos espera" : "vendas dos Galácticos esperam"} sua auditoria antes do fechamento →
@@ -312,6 +327,8 @@ export default async function ComissaoNegocioPage({ searchParams }: { searchPara
           pagamento={dataBR(dados[0]?.pagamento ?? seg + "-15")}
         />
       )}
+
+      <MinhaParteAReceber itens={restantes} profileId={user.id} />
 
       {blocoSdr}
 
@@ -462,6 +479,7 @@ export default async function ComissaoNegocioPage({ searchParams }: { searchPara
                                   {i.tipo === "desagio" && " · deságio"}
                                   {i.tipo === "implantacao" && " · implantação acima de R$ 2.500"}
                                   {i.tipo === "recorrencia" && " · recorrência confirmada"}
+                                  {i.tipo === "restante" && " · restante de venda anterior"}
                                 </td>
                                 <td className="py-1 text-right">
                                   {i.ajustado ? "valor definido" : `${i.pct.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}% de ${moeda(i.base)}`}
