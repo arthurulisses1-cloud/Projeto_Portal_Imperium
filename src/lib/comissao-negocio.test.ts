@@ -174,11 +174,15 @@ describe("comissaoDaVenda", () => {
     const l = comissaoDaVenda("vorp-energy", { ...base, closerId: "d", recorrencia: true }, ctx);
     expect(l.filter((x) => x.beneficiarioId === "d").reduce((a, x) => a + x.pct, 0)).toBe(55);
   });
-  it("Vorp: valor antecipado limita a base a 3 x MRR", () => {
-    const v = { ...base, valor: 36000, mrr: 3000, valorAntecipado: 36000 };
-    const l = comissaoDaVenda("vorp", v, { headId: null, diretorId: "d" });
-    expect(l.find((x) => x.papel === "closer")?.base).toBe(9000);
-    expect(l.find((x) => x.papel === "closer")?.valor).toBeCloseTo(360);
+  const baseVorp = (over: object) => comissaoDaVenda("vorp", { ...base, ...over }, { headId: null, diretorId: "d" }).find((x) => x.papel === "closer")?.base;
+  it("Vorp: até R$ 50 mil, a comissão incide sobre todo o antecipado", () => {
+    expect(baseVorp({ valor: 13000, mrr: 2166, valorAntecipado: 13000 })).toBe(13000);
+    expect(baseVorp({ valor: 50000, mrr: 3000, valorAntecipado: 50000 })).toBe(50000);
+  });
+  it("Vorp: acima de R$ 50 mil, a base do antecipado é limitada a 3 x MRR", () => {
+    expect(baseVorp({ valor: 60000, mrr: 5000, valorAntecipado: 60000 })).toBe(15000);
+    // Contrato acima de 50 mil com só parte antecipada: a trava também vale.
+    expect(baseVorp({ valor: 20000, mrr: 5000, valorAntecipado: 20000, valorTotalContrato: 60000 })).toBe(15000);
   });
   it("Vorp: contrato que não é o primeiro não paga comissão", () => {
     expect(comissaoDaVenda("vorp", { ...base, primeiroContrato: false }, ctx)).toEqual([]);

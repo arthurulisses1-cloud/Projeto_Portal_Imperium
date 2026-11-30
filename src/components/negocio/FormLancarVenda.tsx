@@ -134,7 +134,7 @@ export default function FormLancarVenda({
                 Primeiro contrato do cliente (só ele paga comissão)
               </label>
               <p className="text-[11px] text-stone-500 sm:col-span-3">
-                Com valor antecipado, a comissão incide sobre no máximo 3 meses de MRR.
+                Até R$ 50 mil, a comissão incide sobre todo o valor antecipado. Acima disso, sobre no máximo 3 meses de MRR.
               </p>
             </fieldset>
           )}

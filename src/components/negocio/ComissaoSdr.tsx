@@ -137,7 +137,7 @@ export function ExplicacaoComissaoCloserVorp() {
         <div>
           <p className="text-[10px] uppercase tracking-widest text-stone-500">2 · Antecipado e 1º contrato</p>
           <p className="mt-1">
-            Se o cliente paga antecipado, a base da comissão vai até <strong>3 × o MRR</strong> (teto de 3 meses). Só o <strong>1º contrato</strong> do cliente paga comissão de venda.
+            Em vendas de até R$ 50 mil, o antecipado conta <strong>100%</strong> na comissão. Acima de R$ 50 mil, a base vai até <strong>3 × o MRR</strong>. Só o <strong>1º contrato</strong> do cliente paga comissão de venda.
           </p>
         </div>
         <div>

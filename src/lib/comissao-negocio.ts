@@ -8,8 +8,9 @@
 //   canal        = outbound | inbound | indicacao | eventos (indicação e eventos pagam como inbound)
 // Gestão = Head do negócio; sem Head (Vorp), o Diretor ocupa o lugar.
 //
-// Vorp: lança-se MRR, valor total do contrato e valor antecipado. A base da comissão
-// de uma venda com antecipado é limitada a 3 x MRR (teto de 3 meses), e só o 1º
+// Vorp: lança-se MRR, valor total do contrato e valor antecipado. Em vendas de até
+// R$ 50 mil a comissão incide sobre 100% do antecipado; só acima disso a base de uma
+// venda com antecipado é limitada a 3 x MRR (regra de 2026-11-30). Só o 1º
 // contrato do cliente paga comissão. A recorrência segue a cada MRR recebido e
 // termina quando o contrato deixa de ser lançado (churn/encerramento).
 //
@@ -31,7 +32,7 @@ export type LinhaComissao = {
   beneficiarioId: string;
   papel: PapelComissao;
   pct: number;
-  /** Base sobre a qual o % incide (valor recebido, ou o teto de 3 x MRR na Vorp). */
+  /** Base sobre a qual o % incide (valor recebido, ou o teto de 3 x MRR na Vorp acima de R$ 50 mil). */
   base: number;
   valor: number;
   /** Finance: "base" (margem de 6%) ou "desagio" (excedente da comissão sobre a margem). Match: "implantacao" (excedente do setup). */
@@ -50,6 +51,7 @@ export type VendaParaComissao = {
   /** Contrato (Vorp). */
   mrr?: number | null;
   valorAntecipado?: number | null;
+  valorTotalContrato?: number | null;
   /** Só o 1º contrato do cliente paga comissão; padrão true. */
   primeiroContrato?: boolean;
   /** Energy: recebimento de recorrência (não é a 1ª fatura). */
@@ -174,6 +176,9 @@ export function percentuais(slug: string, venda: VendaParaComissao): { closer: n
   return null;
 }
 
+/** Vorp: a trava de 3 x MRR só vale para vendas acima deste valor. */
+export const VORP_TRAVA_ACIMA_DE = 50000;
+
 /** Linhas de comissão de uma venda (vazio quando o negócio ainda não tem regra). */
 export function comissaoDaVenda(slug: string, venda: VendaParaComissao, ctx: ContextoNegocio): LinhaComissao[] {
   const p = percentuais(slug, venda);
@@ -182,9 +187,11 @@ export function comissaoDaVenda(slug: string, venda: VendaParaComissao, ctx: Con
   if (slug === "vorp-energy" && venda.recorrencia) return comissaoRecorrenciaEnergy(venda, ctx);
   if (slug === "vorp-finance") return comissaoFinance(venda, ctx);
   if (slug === "vorp" && venda.primeiroContrato === false) return [];
-  // Teto da Vorp: com valor antecipado e MRR, a base é no máximo 3 x MRR.
+  // Teto da Vorp, só em venda acima de R$ 50 mil: com valor antecipado e MRR, a base é no máximo 3 x MRR.
+  // Sem o total do contrato (vendas do CRM), o tamanho é o próprio valor recebido.
+  const tamanho = Math.max(venda.valorTotalContrato ?? 0, venda.valorAntecipado ?? 0, venda.valor);
   const base =
-    slug === "vorp" && (venda.valorAntecipado ?? 0) > 0 && (venda.mrr ?? 0) > 0
+    slug === "vorp" && tamanho > VORP_TRAVA_ACIMA_DE && (venda.valorAntecipado ?? 0) > 0 && (venda.mrr ?? 0) > 0
       ? Math.min(venda.valorAntecipado as number, 3 * (venda.mrr as number))
       : venda.valor;
   const add = (beneficiarioId: string | null, papel: PapelComissao, pct: number, sobre: number = base) => {
@@ -375,7 +382,7 @@ export async function buscarComissoesNegocios(supabase: SupabaseClient, ano: num
   if (lista.length === 0) return [];
   const ids = lista.map((n) => n.id);
 
-  const colunasVenda = "id, negocio_id, profile_id, indicador_id, canal, valor, data, cliente, mrr, valor_antecipado, primeiro_contrato, recorrencia, valor_cliente, tipo_contrato, valor_implantacao, crm_deal_id";
+  const colunasVenda = "id, negocio_id, profile_id, indicador_id, canal, valor, data, cliente, mrr, valor_antecipado, valor_total_contrato, primeiro_contrato, recorrencia, valor_cliente, tipo_contrato, valor_implantacao, crm_deal_id";
   const lerVendas = (colunas: string) => supabase.from("vendas").select(colunas).in("negocio_id", ids).gte("data", inicio).lt("data", fimExcl).range(0, 19999);
   const [vendasBruto, { data: membros }, { data: diretor }, { data: perfis }] = await Promise.all([
     lerVendas(colunasVenda + ", co_closer_id").then(async (r) => (r.error ? await lerVendas(colunasVenda) : r)),
@@ -475,6 +482,7 @@ export async function buscarComissoesNegocios(supabase: SupabaseClient, ano: num
         indicadorId: v.indicador_id ?? null,
         mrr: v.mrr === null || v.mrr === undefined ? null : Number(v.mrr),
         valorAntecipado: v.valor_antecipado === null || v.valor_antecipado === undefined ? null : Number(v.valor_antecipado),
+        valorTotalContrato: v.valor_total_contrato === null || v.valor_total_contrato === undefined ? null : Number(v.valor_total_contrato),
         primeiroContrato: v.primeiro_contrato ?? true,
         recorrencia: v.recorrencia ?? false,
         valorCliente: v.valor_cliente === null || v.valor_cliente === undefined ? null : Number(v.valor_cliente),
