@@ -274,7 +274,7 @@ export function CarteiraRecorrencia({ carteira, titulo = "Minha carteira · reco
                     {c.antecipado && c.pagoAte
                       ? `Pago ${c.mesesPagos} meses · recorrência a partir de ${c.pagoAte.slice(5, 7)}/${c.pagoAte.slice(0, 4)}`
                       : c.sinal
-                        ? "Sinal pago · aguarda o restante"
+                        ? "Pagamento parcial · aguarda o restante"
                         : c.ativo
                         ? "Ativo"
                         : "Sem lançamento"}

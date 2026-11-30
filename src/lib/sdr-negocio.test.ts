@@ -291,6 +291,18 @@ describe("sinal de plano de vários meses", () => {
     expect(ehSinalDePlano({ valor: 1267, mrr: 105, tipo_contrato: "anual" })).toBe(false);
     expect(ehSinalDePlano({ valor: 650, mrr: 105.61, tipo_contrato: "mensal" })).toBe(false);
   });
+  it("cruza implantação, MRR e tipo: entrada gera recorrência; contrato inteiro ou parcial não", () => {
+    // Implantação 4.000 + 1ª mensalidade: segue mês a mês.
+    expect(ehSinalDePlano({ valor: 4351, mrr: 351.05, valor_implantacao: 4000, tipo_contrato: "anual" })).toBe(false);
+    // Só a implantação recebida: as mensalidades ainda serão cobradas.
+    expect(ehSinalDePlano({ valor: 4000, mrr: 351.05, valor_implantacao: 4000, tipo_contrato: "anual" })).toBe(false);
+    // Metade do contrato semestral (2.500 + 6 x 456) agora, o resto depois.
+    expect(ehSinalDePlano({ valor: 2750, mrr: 456, valor_implantacao: 2500, tipo_contrato: "semestral" })).toBe(true);
+    // Contrato inteiro, com implantação.
+    const inteiro = { valor: 2267.32, mrr: 105.61, valor_implantacao: 1000, tipo_contrato: "anual" };
+    expect(ehSinalDePlano(inteiro)).toBe(false);
+    expect(mesesPagosDaVenda(inteiro)).toBe(12);
+  });
   it("na carteira, o sinal não gera recorrência até o restante ser pago", () => {
     const venda = { data: "2026-11-16", cliente: "Garage Phone", crm_deal_id: "g", mrr: 105.61, valor: 650, canal: "outbound", profile_id: "p", indicador_id: null, primeiro_contrato: true, tipo_contrato: "anual" };
     const [c] = montarCarteira([venda], "p", "2026-11-18", () => 10, true);
@@ -322,7 +334,7 @@ describe("recorrenciaDaVenda (o que gera a comissão do mês)", () => {
   });
   it("mensal gera recorrência; sinal aguarda o restante; sem MRR não gera", () => {
     expect(recorrenciaDaVenda({ ...base, recebido: 179, mrr: 179, tipoContrato: "mensal", implantacao: null }, "2026-11-18", true).gera).toBe(true);
-    expect(recorrenciaDaVenda({ ...base, recebido: 650, mrr: 105.61, tipoContrato: "anual", implantacao: null }, "2026-11-18", true).texto).toContain("sinal");
+    expect(recorrenciaDaVenda({ ...base, recebido: 650, mrr: 105.61, tipoContrato: "anual", implantacao: null }, "2026-11-18", true).texto).toContain("parcial");
     expect(recorrenciaDaVenda({ ...base, recebido: 500, mrr: null, tipoContrato: null, implantacao: null }, "2026-11-18", true).gera).toBe(false);
   });
   it("na Vorp (sem detecção de plano) com MRR gera recorrência", () => {

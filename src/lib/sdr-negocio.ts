@@ -396,7 +396,7 @@ export function recorrenciaDaVenda(i: Pick<ItemComissao, "recebido" | "mrr" | "t
     const ate = somaMesesData(i.data, meses);
     if (hoje < ate) return { gera: false, texto: "Não · pago " + meses + " meses, recorrência a partir de " + ate.slice(5, 7) + "/" + ate.slice(0, 4) };
   }
-  if (ehSinalDePlano(dados)) return { gera: false, texto: "Não por enquanto · sinal pago, aguarda o restante" };
+  if (ehSinalDePlano(dados)) return { gera: false, texto: "Não por enquanto · pagamento parcial do plano, aguarda o restante" };
   return { gera: true, texto: "Sim · mensal" };
 }
 
@@ -434,13 +434,23 @@ export type ContratoCarteira = {
   dupla?: boolean;
 };
 
-/** Plano de vários meses (Tipo de Contrato) em que o recebido está entre uma parcela e o período todo: sinal pago, restante a vir (pura). */
+/**
+ * Plano de vários meses (Tipo de Contrato) em que o recebido não é o contrato inteiro nem a entrada: pagamento
+ * parcial, restante a vir (pura). Entrada = implantação + 1ª mensalidade (ou só a implantação): as demais
+ * mensalidades são cobradas mês a mês e geram recorrência. Qualquer outro valor abaixo do contrato inteiro (ex.:
+ * metade do contrato agora e metade no mês seguinte) não gera recorrência.
+ */
 export function ehSinalDePlano(v: { valor: number; mrr: number | null; valor_implantacao?: number | null; tipo_contrato?: string | null }): boolean {
   const meses = DICA_PLANO.find(([re]) => re.test(v.tipo_contrato ?? ""))?.[1] ?? 1;
   const mrr = Number(v.mrr ?? 0);
   if (meses <= 1 || !(mrr > 0)) return false;
-  const razao = Math.max(0, Number(v.valor) - Number(v.valor_implantacao ?? 0)) / mrr;
-  return razao > 1.5 && razao < meses * 0.9;
+  const valor = Number(v.valor);
+  const implantacao = Number(v.valor_implantacao ?? 0);
+  if (Math.max(0, valor - implantacao) / mrr >= meses * 0.9) return false; // contrato inteiro
+  const folga = Math.max(1, mrr * 0.02); // o CRM arredonda centavos
+  const ehEntrada = Math.abs(valor - implantacao - mrr) <= folga;
+  const soImplantacao = implantacao > 0 && Math.abs(valor - implantacao) <= folga;
+  return !ehEntrada && !soImplantacao;
 }
 
 /** Planos cobrados de uma vez e a quantidade de meses que cobrem. */
