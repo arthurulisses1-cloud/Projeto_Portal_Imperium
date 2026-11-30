@@ -105,7 +105,7 @@ export default async function ComissaoNegocioPage({ searchParams }: { searchPara
     const admin = createAdminClient();
     const [painel, carteira] = await Promise.all([
       buscarPainelSdr(admin, preVendas, { id: user.id, nome: viewer.effectiveNome }, { ano, mes, hoje }),
-      buscarCarteira(admin, preVendas.id, user.id, hoje, pctNegocio(preVendas.slug), preVendas.slug === "matchsales", MATCH_COMISSAO_10_SEMPRE.includes(viewer.effectiveNome)),
+      buscarCarteira(admin, preVendas.id, user.id, hoje, pctNegocio(preVendas.slug), preVendas.slug === "vorp" ? "vorp" : preVendas.slug === "matchsales", MATCH_COMISSAO_10_SEMPRE.includes(viewer.effectiveNome)),
     ]);
     const comissaoVendas = dados.find((d) => d.slug === preVendas.slug)?.pessoas.find((p) => p.id === user.id)?.total ?? 0;
     recorrenciaMesPessoal = carteira.filter((c) => c.ativo).reduce((s, c) => s + c.porMes, 0);
@@ -120,7 +120,7 @@ export default async function ComissaoNegocioPage({ searchParams }: { searchPara
           temRqa={temRqa(preVendas.slug)}
           itens={dados.find((d) => d.slug === preVendas.slug)?.pessoas.find((p) => p.id === user.id)?.itens ?? []}
           hoje={hoje}
-          detectarPrepago={preVendas.slug === "matchsales"}
+          detectarPrepago={preVendas.slug === "vorp" ? "vorp" : preVendas.slug === "matchsales"}
         />
       </>
     );
@@ -129,7 +129,7 @@ export default async function ComissaoNegocioPage({ searchParams }: { searchPara
   // Closer da Acrópole: regras de closer da Acrópole, comissão de venda padrão e carteira de recorrência.
   const closerVorp = ehDiretor ? null : await vinculoCloser(supabase, user.id);
   if (!blocoSdr && closerVorp && (!foco || foco.slug === closerVorp.slug)) {
-    const carteira = await buscarCarteira(createAdminClient(), closerVorp.id, user.id, hoje, pctNegocio(closerVorp.slug), closerVorp.slug === "matchsales", closerVorp.slug === "matchsales" && MATCH_COMISSAO_10_SEMPRE.includes(viewer.effectiveNome));
+    const carteira = await buscarCarteira(createAdminClient(), closerVorp.id, user.id, hoje, pctNegocio(closerVorp.slug), closerVorp.slug === "vorp" ? "vorp" : closerVorp.slug === "matchsales", closerVorp.slug === "matchsales" && MATCH_COMISSAO_10_SEMPRE.includes(viewer.effectiveNome));
     const comissaoVendas = dados.find((d) => d.slug === closerVorp.slug)?.pessoas.find((p) => p.id === user.id)?.total ?? 0;
     recorrenciaMesPessoal = carteira.filter((c) => c.ativo).reduce((s, c) => s + c.porMes, 0);
     blocoSdr = (
@@ -143,7 +143,7 @@ export default async function ComissaoNegocioPage({ searchParams }: { searchPara
           atualizadoEm={null}
           itens={dados.find((d) => d.slug === closerVorp.slug)?.pessoas.find((p) => p.id === user.id)?.itens ?? []}
           hoje={hoje}
-          detectarPrepago={closerVorp.slug === "matchsales"}
+          detectarPrepago={closerVorp.slug === "vorp" ? "vorp" : closerVorp.slug === "matchsales"}
         />
       </>
     );

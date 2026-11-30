@@ -338,6 +338,9 @@ export type ItemComissao = {
   tipoContrato: string | null;
   implantacao: number | null;
   primeiroContrato: boolean;
+  /** Vorp: valor adiantado e total do contrato (definem a recorrência). */
+  valorAntecipado?: number | null;
+  valorTotalContrato?: number | null;
   /** Valor fixado pelo Diretor (comissao_ajustes) em vez do cálculo automático. */
   ajustado?: boolean;
   /** Data (YYYY-MM-DD) em que esta comissão foi marcada como paga. */
@@ -530,6 +533,8 @@ export async function buscarComissoesNegocios(supabase: SupabaseClient, ano: num
           tipoContrato: (v.tipo_contrato as string | null) ?? null,
           implantacao: v.valor_implantacao === null || v.valor_implantacao === undefined ? null : Number(v.valor_implantacao),
           primeiroContrato: v.primeiro_contrato ?? true,
+          valorAntecipado: venda.valorAntecipado ?? null,
+          valorTotalContrato: venda.valorTotalContrato ?? null,
           ajustado: !!ajuste && ajuste.valor !== null && ajuste.valor !== undefined,
           pagoEm: ajuste?.pago_em ?? null,
           decisaoRecorrencia: decisoes.get(v.id as string) ?? null,

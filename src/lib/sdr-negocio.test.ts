@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ehSinalDePlano, lerDataReuniao, mesesPagosDaVenda, recorrenciaDaVenda, mesmaPessoa, montarCarteira, resumirReunioes, somaMesesData, somarPreVendas, statusRqa, tabelaDiaria, usuarioCrmDoPerfil } from "./sdr-negocio";
+import { ehSinalDePlano, lerDataReuniao, mesesPagosDaVenda, recorrenciaDaVenda, mesmaPessoa, montarCarteira, planoVorp, resumirReunioes, somaMesesData, somarPreVendas, statusRqa, tabelaDiaria, usuarioCrmDoPerfil } from "./sdr-negocio";
 import { calcularPace } from "./pace-negocio";
 import type { LeadAuditoria } from "./integracoes/auditoria";
 
@@ -321,6 +321,34 @@ describe("lead repassado pelo BDR (Match Sales)", () => {
     const l2 = lead({ nome: "Meu mesmo", preVendas: "Fernando", closer: null, responsavel: "Fernando", reuniaoMarcada: "21/11/2026 10:00" });
     const r = resumirReunioes([l1, l2], "Fernando", "matchsales", 2026, 11, "2026-11-18"); // data fixa: não depende do dia em que roda
     expect(r.aAcontecer.map((x) => x.com)).toEqual(["Davi Ximenes", null]);
+  });
+});
+
+describe("Acrópole: adiantamento e carteira", () => {
+  const venda = { data: "2026-11-30", cliente: "Cliente A", crm_deal_id: "m", mrr: 2166, valor: 13000, valor_antecipado: 13000, canal: "alternativo", profile_id: "p", indicador_id: null, primeiro_contrato: true };
+  const carteira = (vendas: (typeof venda)[], hoje: string) => montarCarteira(vendas, "p", hoje, () => 10, "vorp")[0];
+  it("até R$ 50 mil: sem recorrência no período pago nem depois, só com renovação", () => {
+    expect(planoVorp(venda)).toEqual({ meses: 6, parcela: null });
+    expect(carteira([venda], "2026-12-10")).toMatchObject({ ativo: false, antecipado: true, pagoAte: "2027-05-30" });
+    expect(carteira([venda], "2027-06-10")).toMatchObject({ ativo: false, antecipado: false });
+    const renovacao = { ...venda, data: "2027-06-02", valor: 2166, valor_antecipado: 2166, primeiro_contrato: false };
+    expect(carteira([venda, renovacao], "2027-06-10")).toMatchObject({ ativo: true, antecipado: false });
+  });
+  it("acima de R$ 50 mil: o restante vira parcelas do 4º mês ao fim do contrato", () => {
+    const grande = { ...venda, data: "2026-11-10", mrr: 5000, valor: 60000, valor_antecipado: 60000 };
+    expect(planoVorp(grande)).toEqual({ meses: 12, parcela: { valor: 5000, quantidade: 9 } });
+    expect(carteira([grande], "2027-01-31")).toMatchObject({ ativo: false, antecipado: true });
+    expect(carteira([grande], "2027-02-01")).toMatchObject({ ativo: true, porMes: 500, parcela: { atual: 1, quantidade: 9 } });
+    expect(carteira([grande], "2027-10-31").parcela?.atual).toBe(9);
+    expect(carteira([grande], "2027-11-01")).toMatchObject({ ativo: false, parcela: null });
+  });
+  it("pagamento mês a mês segue gerando recorrência, mesmo em contrato grande", () => {
+    expect(planoVorp({ valor: 5000, mrr: 5000, valor_antecipado: 5000, valor_total_contrato: 60000 })).toEqual({ meses: 1, parcela: null });
+    expect(carteira([{ ...venda, valor: 2166, valor_antecipado: 2166 }], "2026-12-10").ativo).toBe(true);
+  });
+  it("a tabela do mês explica a regra", () => {
+    const item = { data: "2026-11-30", primeiroContrato: true, recebido: 13000, mrr: 2166, valorAntecipado: 13000, tipoContrato: null, implantacao: null };
+    expect(recorrenciaDaVenda(item, "2026-11-30", "vorp")).toEqual({ gera: false, texto: "Não · pago 6 meses, só se renovar a partir de 05/2027" });
   });
 });
 

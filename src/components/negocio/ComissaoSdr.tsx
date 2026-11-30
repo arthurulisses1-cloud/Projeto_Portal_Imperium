@@ -1,6 +1,6 @@
 // Comissão do mês do SDR da Acrópole (Vorp): regras, RQA, comissão de venda padrão e carteira de recorrência.
 import { MATCH_IMPLANTACAO, percentuais } from "@/lib/comissao-negocio";
-import { RQA_VALOR, recorrenciaDaVenda, type ContratoCarteira, type ResumoReunioes, type StatusRqa } from "@/lib/sdr-negocio";
+import { RQA_VALOR, recorrenciaDaVenda, type RegraPrepago, type ContratoCarteira, type ResumoReunioes, type StatusRqa } from "@/lib/sdr-negocio";
 import type { ItemComissao } from "@/lib/comissao-negocio";
 
 function moeda(v: number) {
@@ -103,14 +103,15 @@ export function ExplicacaoComissaoVorp() {
         <div>
           <p className="text-[10px] uppercase tracking-widest text-stone-500">2 · Comissão de venda</p>
           <p className="mt-1">
-            Quando uma reunião sua vira venda, você recebe <strong>{out}% no outbound</strong> e <strong>{inb}% no inbound</strong> sobre o valor recebido. Se o cliente
-            antecipa, a base vai até <strong>3 × o MRR</strong>, e só o <strong>1º contrato</strong> do cliente paga comissão.
+            Quando uma reunião sua vira venda, você recebe <strong>{out}% no outbound</strong> e <strong>{inb}% no inbound</strong> sobre o valor recebido. Em vendas de até
+            R$ 50 mil, o antecipado conta <strong>100%</strong>; acima disso, a base vai até <strong>3 × o MRR</strong>. Só o <strong>1º contrato</strong> do cliente paga comissão.
           </p>
         </div>
         <div>
           <p className="text-[10px] uppercase tracking-widest text-stone-500">3 · Recorrência</p>
           <p className="mt-1">
-            A comissão segue a cada MRR recebido dos clientes da sua carteira e termina quando o contrato deixa de ser lançado (cancelamento ou encerramento).
+            A comissão segue a cada MRR recebido dos clientes da sua carteira e termina quando o contrato deixa de ser lançado (cancelamento ou encerramento). Contrato adiantado de
+            até R$ 50 mil só gera recorrência se for renovado depois do período pago; acima disso, o restante depois das 3 mensalidades é dividido pelos meses que faltam.
           </p>
         </div>
         <p className="text-xs text-stone-500">O pagamento sai no dia 15 do mês seguinte ao recebimento.</p>
@@ -143,7 +144,8 @@ export function ExplicacaoComissaoCloserVorp() {
         <div>
           <p className="text-[10px] uppercase tracking-widest text-stone-500">3 · Recorrência</p>
           <p className="mt-1">
-            A comissão segue a cada MRR recebido dos clientes da sua carteira e termina quando o contrato deixa de ser lançado (cancelamento ou encerramento). A carteira está
+            A comissão segue a cada MRR recebido dos clientes da sua carteira e termina quando o contrato deixa de ser lançado (cancelamento ou encerramento). Contrato adiantado de
+            até R$ 50 mil só gera recorrência se for renovado depois do período pago; acima disso, o restante depois das 3 mensalidades é dividido pelos meses que faltam. A carteira está
             logo abaixo.
           </p>
         </div>
@@ -154,7 +156,7 @@ export function ExplicacaoComissaoCloserVorp() {
 }
 
 /** O que está gerando a comissão do mês: uma linha por venda, com o valor recebido, se gera recorrência e a comissão. */
-export function TabelaComissaoMes({ itens, hoje, detectarPrepago }: { itens: ItemComissao[]; hoje: string; detectarPrepago: boolean }) {
+export function TabelaComissaoMes({ itens, hoje, detectarPrepago }: { itens: ItemComissao[]; hoje: string; detectarPrepago: RegraPrepago }) {
   // Uma linha por venda: a mesma venda pode ter mais de uma parcela de comissão (implantação, gestão).
   const porVenda = new Map<string, ItemComissao[]>();
   for (const i of itens) porVenda.set(i.vendaId, [...(porVenda.get(i.vendaId) ?? []), i]);
@@ -277,6 +279,10 @@ export function CarteiraRecorrencia({ carteira, titulo = "Minha carteira · reco
                         : c.decisao.inicio && c.decisao.inicio.slice(0, 7) > c.ultimo.slice(0, 7)
                           ? `Recorrência a partir de ${c.decisao.inicio.slice(5, 7)}/${c.decisao.inicio.slice(0, 4)} · auditoria`
                           : "Sem lançamento"
+                      : c.parcela
+                      ? c.parcela.atual > 0
+                        ? `Parcela ${c.parcela.atual} de ${c.parcela.quantidade} do contrato`
+                        : `${c.parcela.quantidade} parcelas a partir de ${c.parcela.inicio.slice(5, 7)}/${c.parcela.inicio.slice(0, 4)}`
                       : c.antecipado && c.pagoAte
                       ? `Pago ${c.mesesPagos} meses · recorrência a partir de ${c.pagoAte.slice(5, 7)}/${c.pagoAte.slice(0, 4)}`
                       : c.sinal
@@ -291,7 +297,7 @@ export function CarteiraRecorrencia({ carteira, titulo = "Minha carteira · reco
           </table>
         </div>
       )}
-      <p className="mt-2 text-[11px] text-stone-500">Ativo = contrato com recebimento lançado neste mês ou no anterior. &quot;Por mês&quot; = MRR × o seu %. Plano semestral ou anual pago de uma vez (Match Sales) já está pago no recebimento da venda: a recorrência só começa depois do período pago, se o cliente renovar.</p>
+      <p className="mt-2 text-[11px] text-stone-500">Ativo = contrato com recebimento lançado neste mês ou no anterior. &quot;Por mês&quot; = MRR × o seu %. Plano pago de uma vez já está pago no recebimento da venda: a recorrência só começa depois do período pago, se o cliente renovar. Na Acrópole, contrato adiantado acima de R$ 50 mil paga o restante em parcelas mensais a partir do 4º mês.</p>
     </section>
   );
 }
@@ -317,7 +323,7 @@ export function PainelComissaoSdr({
   /** Linhas de comissão do mês da pessoa (para a tabela "o que gera a sua comissão"). */
   itens?: ItemComissao[];
   hoje?: string;
-  detectarPrepago?: boolean;
+  detectarPrepago?: RegraPrepago;
   papel?: "sdr" | "closer";
   /** Só a Acrópole paga RQA; nos outros negócios a tela é só de vendas e carteira. */
   temRqa?: boolean;
