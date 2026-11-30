@@ -131,7 +131,7 @@ describe("tabela diária", () => {
 });
 
 describe("carteira de recorrência", () => {
-  it("agrupa por cliente, usa o último MRR e marca ativo pelo último lançamento", () => {
+  it("agrupa por cliente, usa o último MRR e mantém o contrato mensal sem exigir lançamento novo", () => {
     const base = { crm_deal_id: null, canal: "outbound", primeiro_contrato: true, valor: 1000 };
     const c = montarCarteira(
       [
@@ -146,7 +146,7 @@ describe("carteira de recorrência", () => {
     );
     expect(c.map((x) => [x.cliente, x.ativo, x.mrr, x.porMes, x.papel])).toEqual([
       ["ACME", true, 1200, 36, "sdr"],
-      ["Velha", false, 500, 20, "closer"],
+      ["Velha", true, 500, 20, "closer"],
     ]);
     expect(c[0].recebidoNoMes).toBe(1000);
   });

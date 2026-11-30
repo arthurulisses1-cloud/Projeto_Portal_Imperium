@@ -11,6 +11,7 @@
 //    aguardando validação;
 //  - vendas em MRR e recebido: tabela vendas, onde a pessoa é o SDR (indicador) ou quem fechou.
 import { VORP_TRAVA_ACIMA_DE } from "@/lib/comissao-negocio";
+import { buscarValidacoes, mapaDeSaidas } from "@/lib/recorrencia-validacoes";
 import { buscarDecisoesRecorrencia, type DecisaoRecorrencia } from "@/lib/auditoria-comissao";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { CanalPortal } from "@/lib/integracoes/config";
@@ -478,6 +479,10 @@ export type ContratoCarteira = {
   dupla?: boolean;
   /** Decisão do Diretor na auditoria sobre a recorrência deste contrato. */
   decisao?: DecisaoRecorrencia | null;
+  /** AAAA-MM em que o Diretor marcou que o cliente saiu da base. */
+  saiu?: string | null;
+  /** Período pago já terminou e não houve venda nova. */
+  aguardaRenovacao?: boolean;
   /** Acrópole acima de R$ 50 mil: o restante do contrato pago em parcelas na carteira (`atual` = 0 antes de começar). */
   parcela?: { valor: number; quantidade: number; inicio: string; atual: number } | null;
 };
@@ -579,7 +584,6 @@ export function montarCarteira(
 ): ContratoCarteira[] {
   const mesAtual = hoje.slice(0, 7);
   const [a, m] = mesAtual.split("-").map(Number);
-  const mesAnterior = m === 1 ? `${a - 1}-12` : `${a}-${String(m - 1).padStart(2, "0")}`;
   const porChave = new Map<string, ContratoCarteira>();
   for (const v of [...vendas].sort((x, y) => x.data.localeCompare(y.data))) {
     if (!(Number(v.mrr) > 0)) continue;
@@ -644,12 +648,11 @@ export function montarCarteira(
       const taxa = c.papel === "closer" && dezSempre && !c.comIndicador ? 10 : c.papel === "head" ? 0 : pctDe(c.papel, c.canal, c.comIndicador);
       const pct = c.papel === "head" && gestao ? (gestao.diretorDe && c.dupla ? gestao.pct / 2 : gestao.pct) : (c.papel === "closer" && c.dupla ? taxa / 2 : taxa) + (c.somaGestao && gestao ? (c.gestaoCheia ? gestao.pct : gestao.pct / 2) : 0);
       // Contrato pago de uma vez: não gera recorrência até o fim do período pago (só vigora se houver renovação).
-      const recente = (data: string) => data.startsWith(mesAtual) || data.startsWith(mesAnterior);
       const d = c.decisao;
       if (d) {
         // Decisão da auditoria: vale no lugar do "pago antecipado" e do "pagamento parcial".
         const inicio = d.inicio?.slice(0, 7) ?? null;
-        const ativo = d.recorrencia === "gera" && !(inicio && mesAtual < inicio) && (recente(c.ultimo) || (!!inicio && recente(inicio)));
+        const ativo = d.recorrencia === "gera" && !(inicio && mesAtual < inicio);
         return { ...c, pct, porMes: (c.mrr * pct) / 100, ativo, antecipado: false, sinal: false };
       }
       if (c.parcela && c.pagoAte) {
@@ -661,11 +664,13 @@ export function montarCarteira(
           return { ...c, pct, porMes: (c.parcela.valor * pct) / 100, ativo: comecou, antecipado: !comecou, parcela: { ...c.parcela, atual: comecou ? n : 0 } };
         }
         // Terminadas as parcelas, segue como contrato comum: só com renovação.
-        return { ...c, pct, porMes: (c.mrr * pct) / 100, ativo: false, antecipado: false, parcela: null };
+        return { ...c, pct, porMes: (c.mrr * pct) / 100, ativo: false, antecipado: false, parcela: null, aguardaRenovacao: true };
       }
       const antecipado = !!c.pagoAte && hoje < c.pagoAte;
-      const ativo = !antecipado && !c.sinal && recente(c.ultimo);
-      return { ...c, pct, porMes: (c.mrr * pct) / 100, ativo, antecipado };
+      // Contrato mensal segue na carteira sem precisar de venda nova: quem confirma se continua é o Diretor, todo mês.
+      const aguardaRenovacao = !!c.pagoAte && hoje >= c.pagoAte && c.ultimo < c.pagoAte;
+      const ativo = !antecipado && !c.sinal && !aguardaRenovacao;
+      return { ...c, pct, porMes: (c.mrr * pct) / 100, ativo, antecipado, aguardaRenovacao };
     })
     .sort((x, y) => Number(y.ativo) - Number(x.ativo) || Number(y.antecipado) - Number(x.antecipado) || y.mrr - x.mrr);
 }
@@ -693,7 +698,17 @@ export async function buscarCarteira(
   let { data, error } = await consulta("id, data, cliente, crm_deal_id, mrr, valor, canal, profile_id, indicador_id, primeiro_contrato, valor_antecipado, valor_total_contrato, valor_implantacao, produto, tipo_contrato, co_closer_id", true);
   if (error) ({ data, error } = await consulta("id, data, cliente, crm_deal_id, mrr, valor, canal, profile_id, indicador_id, primeiro_contrato, valor_antecipado, valor_total_contrato, valor_implantacao, produto, tipo_contrato"));
   if (error) ({ data, error } = await consulta("id, data, cliente, crm_deal_id, mrr, valor, canal, profile_id, indicador_id, primeiro_contrato, valor_antecipado, valor_total_contrato, valor_implantacao, produto"));
-  return montarCarteira(await comDecisoes(admin, (data ?? []) as unknown as LinhaVendaCarteira[], detectarPrepago === true), profileId, hoje, pctDe, detectarPrepago, dezSempre);
+  return comSaidas(admin, negocioId, montarCarteira(await comDecisoes(admin, (data ?? []) as unknown as LinhaVendaCarteira[], detectarPrepago === true), profileId, hoje, pctDe, detectarPrepago, dezSempre));
+}
+
+/** Cliente marcado pelo Diretor como fora da base (sem venda nova depois) sai da recorrência. */
+async function comSaidas(admin: SupabaseClient, negocioId: string, carteira: ContratoCarteira[]): Promise<ContratoCarteira[]> {
+  if (carteira.length === 0) return carteira;
+  const saidas = mapaDeSaidas((await buscarValidacoes(admin, [negocioId])).validacoes, negocioId);
+  return carteira.map((c) => {
+    const saiu = saidas.get(c.chave);
+    return saiu && c.ultimo.slice(0, 7) <= saiu ? { ...c, ativo: false, antecipado: false, sinal: false, parcela: null, saiu } : c;
+  });
 }
 
 /** Junta a cada venda a decisão da auditoria sobre a recorrência (só no Match Sales). */
@@ -723,5 +738,5 @@ export async function buscarCarteiraGestao(
   const { data: perfis } = await admin.from("profiles").select("id, full_name, role, ativo");
   const nomes = new Map((perfis ?? []).map((p) => [p.id as string, (p.full_name as string).split(" ")[0]] as const));
   const diretorId = ((perfis ?? []).find((p) => p.role === "diretor" && p.ativo)?.id as string | undefined) ?? null;
-  return montarCarteira(await comDecisoes(admin, (data ?? []) as unknown as LinhaVendaCarteira[], detectarPrepago), headId, hoje, pctDe, detectarPrepago, false, { pct: pctGestao, nomes, diretorId, ...(comoDiretor ? { diretorDe: headId } : {}) });
+  return comSaidas(admin, negocioId, montarCarteira(await comDecisoes(admin, (data ?? []) as unknown as LinhaVendaCarteira[], detectarPrepago), headId, hoje, pctDe, detectarPrepago, false, { pct: pctGestao, nomes, diretorId, ...(comoDiretor ? { diretorDe: headId } : {}) }));
 }

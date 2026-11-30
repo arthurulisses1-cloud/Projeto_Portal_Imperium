@@ -6,7 +6,10 @@ import { hojeBR } from "@/lib/data-br";
 import { buscarAuditoria, valoresEsperados, type CasoAuditoria } from "@/lib/auditoria-comissao";
 import { buscarComissoesNegocios } from "@/lib/comissao-negocio";
 import { recorrenciaDaVenda } from "@/lib/sdr-negocio";
+import { buscarRecorrenciasDoMes } from "@/lib/recorrencia-mes";
+import { ValidacaoRecorrencias } from "@/components/negocio/Recorrencia";
 import { salvarRevisao } from "./actions";
+import { validarRecorrencia } from "./recorrencia-actions";
 
 export const dynamic = "force-dynamic";
 
@@ -152,9 +155,10 @@ export default async function AuditoriaComissaoPage({ searchParams }: { searchPa
 
   const admin = createAdminClient();
   const { data: match } = await admin.from("negocios").select("id").eq("slug", "matchsales").single();
-  const [{ casos, semTabela }, comissoes] = await Promise.all([
+  const [{ casos, semTabela }, comissoes, recorrencias] = await Promise.all([
     buscarAuditoria(admin, match!.id as string, ano, mes),
     buscarComissoesNegocios(supabase, ano, mes, ["matchsales"]),
+    buscarRecorrenciasDoMes(admin, ano, mes),
   ]);
 
   const idsCasos = casos.map((c) => c.vendaId);
@@ -193,7 +197,7 @@ export default async function AuditoriaComissaoPage({ searchParams }: { searchPa
         <div>
           <h1 className="font-display text-2xl text-gold-bright">Auditoria de comissão</h1>
           <p className="mt-1 text-sm text-stone-400">
-            Galácticos · {MESES[mes]} de {ano} · vendas que não são a implantação + 1ª mensalidade nem o contrato inteiro, ou têm informação em aberto.
+            {MESES[mes]} de {ano} · recorrências do mês (Acrópole e Galácticos) e vendas dos Galácticos que não são a implantação + 1ª mensalidade nem o contrato inteiro, ou têm informação em aberto.
           </p>
         </div>
         <div className="flex items-center gap-2 text-sm">
@@ -212,6 +216,9 @@ export default async function AuditoriaComissaoPage({ searchParams }: { searchPa
         </p>
       )}
 
+      <ValidacaoRecorrencias itens={recorrencias.itens} mes={`${ano}-${pad(mes)}`} semTabela={recorrencias.semTabela} mesFuturo={`${ano}-${pad(mes)}` > hoje.slice(0, 7)} acao={validarRecorrencia} />
+
+      <h2 className="font-display text-lg text-gold-bright">Vendas fora da regra · Galácticos</h2>
       <p className="text-sm text-stone-300">
         {casos.length === 0 ? "Nenhum caso para revisar neste mês." : `${pendentes} ${pendentes === 1 ? "pendente" : "pendentes"} · ${casos.length - pendentes} resolvidos`}
       </p>

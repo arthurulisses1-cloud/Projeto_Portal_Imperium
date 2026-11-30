@@ -159,7 +159,7 @@ export function ExplicacaoComissaoCloserVorp() {
 export function TabelaComissaoMes({ itens, hoje, detectarPrepago }: { itens: ItemComissao[]; hoje: string; detectarPrepago: RegraPrepago }) {
   // Uma linha por venda: a mesma venda pode ter mais de uma parcela de comissão (implantação, gestão).
   const porVenda = new Map<string, ItemComissao[]>();
-  for (const i of itens) porVenda.set(i.vendaId, [...(porVenda.get(i.vendaId) ?? []), i]);
+  for (const i of itens.filter((x) => x.tipo !== "recorrencia")) porVenda.set(i.vendaId, [...(porVenda.get(i.vendaId) ?? []), i]);
   const linhas = Array.from(porVenda.values())
     .map((partes) => ({ ...partes[0], partes, valor: partes.reduce((s, p) => s + p.valor, 0) }))
     .sort((a, b) => (a.data < b.data ? 1 : -1));
@@ -239,7 +239,7 @@ export function CarteiraRecorrencia({ carteira, titulo = "Minha carteira · reco
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <p className="text-[10px] uppercase tracking-widest text-stone-500">{titulo}</p>
         <p className="text-xs text-stone-400">
-          {ativos.length} {ativos.length === 1 ? "contrato ativo" : "contratos ativos"} · <span className="text-gold-bright">{moeda(ativos.reduce((s, c) => s + c.porMes, 0))}</span> por mês
+          {ativos.length} com recorrência prevista · <span className="text-gold-bright">{moeda(ativos.reduce((s, c) => s + c.porMes, 0))}</span> por mês
           {antecipados.length > 0 && <span className="text-stone-500"> · {antecipados.length} pago{antecipados.length === 1 ? "" : "s"} antecipado{antecipados.length === 1 ? "" : "s"}</span>}
         </p>
       </div>
@@ -271,9 +271,11 @@ export function CarteiraRecorrencia({ carteira, titulo = "Minha carteira · reco
                   <td className="num py-1.5 text-right tabular-nums text-stone-400">
                     {c.pct}%{c.dupla && <span className="ml-1 text-[10px] text-stone-500">dupla</span>}
                   </td>
-                  <td className="num py-1.5 text-right tabular-nums text-stone-100">{c.antecipado || c.sinal || (c.decisao && !c.ativo) ? "—" : moeda(c.porMes)}</td>
+                  <td className="num py-1.5 text-right tabular-nums text-stone-100">{c.antecipado || c.sinal || c.saiu || c.aguardaRenovacao || (c.decisao && !c.ativo) ? "—" : moeda(c.porMes)}</td>
                   <td className={`max-w-[240px] py-1.5 text-right text-xs leading-snug ${c.ativo ? "text-success-bright" : c.antecipado || c.sinal ? "text-amber-400" : "text-stone-500"}`}>
-                    {c.decisao && !c.ativo
+                    {c.saiu
+                      ? `Saiu da base · ${c.saiu.slice(5, 7)}/${c.saiu.slice(0, 4)}`
+                      : c.decisao && !c.ativo
                       ? c.decisao.recorrencia === "nao_gera"
                         ? "Sem recorrência · auditoria"
                         : c.decisao.inicio && c.decisao.inicio.slice(0, 7) > c.ultimo.slice(0, 7)
@@ -288,8 +290,10 @@ export function CarteiraRecorrencia({ carteira, titulo = "Minha carteira · reco
                       : c.sinal
                         ? "Pagamento parcial · aguarda o restante"
                         : c.ativo
-                        ? "Ativo"
-                        : "Sem lançamento"}
+                        ? "Prevista"
+                        : c.aguardaRenovacao
+                        ? "Aguarda renovação"
+                        : "Sem recorrência"}
                   </td>
                 </tr>
               ))}
@@ -297,7 +301,7 @@ export function CarteiraRecorrencia({ carteira, titulo = "Minha carteira · reco
           </table>
         </div>
       )}
-      <p className="mt-2 text-[11px] text-stone-500">Ativo = contrato com recebimento lançado neste mês ou no anterior. &quot;Por mês&quot; = MRR × o seu %. Plano pago de uma vez já está pago no recebimento da venda: a recorrência só começa depois do período pago, se o cliente renovar. Na Acrópole, contrato adiantado acima de R$ 50 mil paga o restante em parcelas mensais a partir do 4º mês.</p>
+      <p className="mt-2 text-[11px] text-stone-500">&quot;Prevista&quot; = contrato que gera recorrência; ela só é paga depois que o Diretor confirma, no fechamento, que o cliente segue na base. &quot;Por mês&quot; = previsão pelo seu %. Plano pago de uma vez já está pago no recebimento da venda: a recorrência só começa depois do período pago, se o cliente renovar. Na Acrópole, contrato adiantado acima de R$ 50 mil paga o restante em parcelas mensais a partir do 4º mês.</p>
     </section>
   );
 }
@@ -319,7 +323,10 @@ export function PainelComissaoSdr({
   itens,
   hoje,
   detectarPrepago = false,
+  recorrencia,
 }: {
+  /** Recorrência do mês da pessoa: a confirmada entra no total; a que aguarda validação, não. */
+  recorrencia: { confirmada: number; aguardando: number };
   /** Linhas de comissão do mês da pessoa (para a tabela "o que gera a sua comissão"). */
   itens?: ItemComissao[];
   hoje?: string;
@@ -333,9 +340,7 @@ export function PainelComissaoSdr({
   atualizadoEm: string | null;
 }) {
   const rqa = reunioes?.rqa ?? { validadas: 0, aguardando: 0, recusadas: 0, valorValidado: 0, valorAguardando: 0 };
-  const ativos = carteira.filter((c) => c.ativo);
   const closer = papel === "closer" || !temRqa;
-  const recorrenciaMes = ativos.reduce((s, c) => s + c.porMes, 0);
   return (
     <div className="space-y-4">
       {closer && (
@@ -346,16 +351,14 @@ export function PainelComissaoSdr({
             <p className="text-xs text-stone-500">vendas que você fechou no mês</p>
           </div>
           <div className="rounded-lg border border-imperium-line bg-imperium-surface p-4">
-            <p className="text-[10px] uppercase tracking-widest text-stone-500">Recorrência por mês</p>
-            <p className="mt-1 text-2xl font-semibold text-stone-100">{moeda(recorrenciaMes)}</p>
-            <p className="text-xs text-stone-500">
-              {ativos.length} {ativos.length === 1 ? "contrato ativo" : "contratos ativos"} na carteira
-            </p>
+            <p className="text-[10px] uppercase tracking-widest text-stone-500">Recorrência confirmada</p>
+            <p className="mt-1 text-2xl font-semibold text-stone-100">{moeda(recorrencia.confirmada)}</p>
+            <p className="text-xs text-stone-500">{moeda(recorrencia.aguardando)} aguardando validação</p>
           </div>
           <div className="rounded-lg border border-gold/40 bg-imperium-surface p-4">
             <p className="text-[10px] uppercase tracking-widest text-stone-500">Total do mês</p>
-            <p className="mt-1 text-2xl font-semibold text-gold-bright">{moeda(comissaoVendas)}</p>
-            <p className="text-xs text-stone-500">a recorrência entra conforme cada MRR for recebido</p>
+            <p className="mt-1 text-2xl font-semibold text-gold-bright">{moeda(comissaoVendas + recorrencia.confirmada)}</p>
+            <p className="text-xs text-stone-500">vendas + recorrência confirmada</p>
           </div>
         </div>
       )}
@@ -375,8 +378,10 @@ export function PainelComissaoSdr({
         </div>
         <div className="rounded-lg border border-gold/40 bg-imperium-surface p-4">
           <p className="text-[10px] uppercase tracking-widest text-stone-500">Total do mês</p>
-          <p className="mt-1 text-2xl font-semibold text-gold-bright">{moeda(rqa.valorValidado + comissaoVendas)}</p>
-          <p className="text-xs text-stone-500">+ {moeda(rqa.valorAguardando)} se as RQA pendentes forem validadas</p>
+          <p className="mt-1 text-2xl font-semibold text-gold-bright">{moeda(rqa.valorValidado + comissaoVendas + recorrencia.confirmada)}</p>
+          <p className="text-xs text-stone-500">
+            {recorrencia.confirmada > 0 ? `inclui ${moeda(recorrencia.confirmada)} de recorrência · ` : ""}+ {moeda(rqa.valorAguardando)} se as RQA pendentes forem validadas
+          </p>
         </div>
       </div>
       )}

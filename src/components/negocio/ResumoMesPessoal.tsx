@@ -8,14 +8,17 @@ export default function ResumoMesPessoal({
   fixo,
   vendas,
   recorrencia,
+  recorrenciaAguardando,
   jaPago,
 }: {
   mesLabel: string;
   fixo: MeuFixo;
   /** Comissão das vendas do mês (todos os negócios em que participou). */
   vendas: number;
-  /** Recorrência por mês dos contratos ativos da carteira. */
+  /** Recorrência do mês já confirmada pelo Diretor. */
   recorrencia: number;
+  /** Recorrência prevista que ainda espera a confirmação: fica fora do total. */
+  recorrenciaAguardando: number;
   /** Parte da comissão que já foi paga antecipadamente. */
   jaPago: number;
 }) {
@@ -54,9 +57,17 @@ export default function ResumoMesPessoal({
         {recorrencia > 0 && (
           <li className="flex justify-between py-1.5">
             <span className="text-stone-300">
-              Recorrência da carteira <span className="text-[11px] text-stone-500">contratos ativos, por mês</span>
+              Recorrência confirmada <span className="text-[11px] text-stone-500">paga no dia 15 do mês seguinte</span>
             </span>
             <span className="text-stone-100">{moeda(recorrencia)}</span>
+          </li>
+        )}
+        {recorrenciaAguardando > 0 && (
+          <li className="flex justify-between gap-3 py-1.5">
+            <span className="text-stone-400">
+              Recorrência aguardando validação <span className="text-[11px] text-stone-500">ainda não está no total</span>
+            </span>
+            <span className="shrink-0 text-amber-400">{moeda(recorrenciaAguardando)}</span>
           </li>
         )}
         {temBonus && (

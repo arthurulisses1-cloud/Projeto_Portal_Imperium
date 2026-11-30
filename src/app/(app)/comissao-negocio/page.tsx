@@ -15,6 +15,8 @@ import { ComissaoEnergiaDiretor, ComissaoEnergiaExecutivo, ComissaoEnergiaHead }
 import { createAdminClient } from "@/lib/supabase/admin";
 import { buscarMeuFixo } from "@/lib/dre-negocios";
 import { buscarAuditoria } from "@/lib/auditoria-comissao";
+import { buscarRecorrenciasDoMes, NEGOCIOS_COM_RECORRENCIA, type ItemRecorrencia } from "@/lib/recorrencia-mes";
+import { MinhaRecorrencia } from "@/components/negocio/Recorrencia";
 import ResumoMesPessoal from "@/components/negocio/ResumoMesPessoal";
 
 export const dynamic = "force-dynamic";
@@ -94,9 +96,25 @@ export default async function ComissaoNegocioPage({ searchParams }: { searchPara
   const mostraFinance =
     (ehDiretor || doFinance) && dados.some((d) => d.slug === "vorp-finance" && (veTudo(d) || d.pessoas.some((p) => p.id === user.id)));
 
-  // Recorrência por mês dos contratos ativos da carteira da pessoa (entra no "Seu mês").
-  let recorrenciaMesPessoal = 0;
   let energiaExecutivoTotal: number | null = null;
+
+  // Recorrência do mês: a prevista aparece com a situação; só a confirmada pelo Diretor entra nos totais.
+  let recorrencias: ItemRecorrencia[] = [];
+  try {
+    recorrencias = await buscarRecorrenciasDoMes(createAdminClient(), ano, mes).then((r) => r.itens);
+  } catch (e) {
+    console.error("Recorrências do mês indisponíveis", e);
+  }
+  const minhaParte = (slugs: string[], status: "confirmada" | "pendente") =>
+    recorrencias.filter((i) => slugs.includes(i.slug) && i.status === status).reduce((s, i) => s + (i.partes.find((p) => p.profileId === user.id)?.valor ?? 0), 0);
+  // Confirmada vem do mesmo cálculo da comissão; aguardando, da lista do mês.
+  const confirmadaEm = (slugs: string[]) =>
+    dados.filter((d) => slugs.includes(d.slug)).reduce((s, d) => s + (d.pessoas.find((p) => p.id === user.id)?.itens.filter((i) => i.tipo === "recorrencia").reduce((t, i) => t + i.valor, 0) ?? 0), 0);
+  const slugsNaTela = dados.map((d) => d.slug);
+  const comRecorrencia = slugsNaTela.filter((s) => NEGOCIOS_COM_RECORRENCIA.includes(s));
+  const recorrenciaConfirmada = confirmadaEm(slugsNaTela);
+  const recorrenciaAguardando = minhaParte(slugsNaTela, "pendente");
+  const resumoRecorrencia = (slug: string) => ({ confirmada: confirmadaEm([slug]), aguardando: minhaParte([slug], "pendente") });
 
   // SDR da Acrópole: regras da Acrópole, RQA do mês, comissão de venda padrão e carteira de recorrência.
   const preVendas = ehDiretor ? null : await vinculoPreVendas(supabase, user.id);
@@ -108,13 +126,13 @@ export default async function ComissaoNegocioPage({ searchParams }: { searchPara
       buscarCarteira(admin, preVendas.id, user.id, hoje, pctNegocio(preVendas.slug), preVendas.slug === "vorp" ? "vorp" : preVendas.slug === "matchsales", MATCH_COMISSAO_10_SEMPRE.includes(viewer.effectiveNome)),
     ]);
     const comissaoVendas = dados.find((d) => d.slug === preVendas.slug)?.pessoas.find((p) => p.id === user.id)?.total ?? 0;
-    recorrenciaMesPessoal = carteira.filter((c) => c.ativo).reduce((s, c) => s + c.porMes, 0);
     blocoSdr = (
       <>
         {preVendas.slug === "vorp" ? <ExplicacaoComissaoVorp /> : <ExplicacaoComissaoMatch papel="bdr" />}
         <PainelComissaoSdr
           reunioes={painel.reunioes}
-          comissaoVendas={comissaoVendas}
+          comissaoVendas={comissaoVendas - confirmadaEm([preVendas.slug])}
+          recorrencia={resumoRecorrencia(preVendas.slug)}
           carteira={carteira}
           atualizadoEm={painel.atualizadoEm}
           temRqa={temRqa(preVendas.slug)}
@@ -131,14 +149,14 @@ export default async function ComissaoNegocioPage({ searchParams }: { searchPara
   if (!blocoSdr && closerVorp && (!foco || foco.slug === closerVorp.slug)) {
     const carteira = await buscarCarteira(createAdminClient(), closerVorp.id, user.id, hoje, pctNegocio(closerVorp.slug), closerVorp.slug === "vorp" ? "vorp" : closerVorp.slug === "matchsales", closerVorp.slug === "matchsales" && MATCH_COMISSAO_10_SEMPRE.includes(viewer.effectiveNome));
     const comissaoVendas = dados.find((d) => d.slug === closerVorp.slug)?.pessoas.find((p) => p.id === user.id)?.total ?? 0;
-    recorrenciaMesPessoal = carteira.filter((c) => c.ativo).reduce((s, c) => s + c.porMes, 0);
     blocoSdr = (
       <>
         {closerVorp.slug === "vorp" ? <ExplicacaoComissaoCloserVorp /> : <ExplicacaoComissaoMatch papel="executivo" />}
         <PainelComissaoSdr
           papel="closer"
           reunioes={null}
-          comissaoVendas={comissaoVendas}
+          comissaoVendas={comissaoVendas - confirmadaEm([closerVorp.slug])}
+          recorrencia={resumoRecorrencia(closerVorp.slug)}
           carteira={carteira}
           atualizadoEm={null}
           itens={dados.find((d) => d.slug === closerVorp.slug)?.pessoas.find((p) => p.id === user.id)?.itens ?? []}
@@ -166,7 +184,6 @@ export default async function ComissaoNegocioPage({ searchParams }: { searchPara
   if (headMatch && (!foco || foco.slug === "matchsales")) {
     const gestaoPct = percentuais("matchsales", { id: "", valor: 0, canal: "outbound", closerId: "x", closerCargo: "executivo", indicadorId: null })?.head ?? 2;
     const carteiraGestao = await buscarCarteiraGestao(createAdminClient(), headMatch.id, user.id, hoje, pctNegocio("matchsales"), gestaoPct, true);
-    recorrenciaMesPessoal += carteiraGestao.filter((c) => c.ativo).reduce((s, c) => s + c.porMes, 0);
     blocoGestaoMatch = <CarteiraRecorrencia carteira={carteiraGestao} titulo="Carteira do time · recorrência" />;
   }
 
@@ -234,7 +251,7 @@ export default async function ComissaoNegocioPage({ searchParams }: { searchPara
       </div>
 
       {meuFixo && (
-        <ResumoMesPessoal mesLabel={MESES[mes] + " de " + ano} fixo={meuFixo} vendas={vendasMesPessoal} recorrencia={recorrenciaMesPessoal} jaPago={jaPago} />
+        <ResumoMesPessoal mesLabel={MESES[mes] + " de " + ano} fixo={meuFixo} vendas={vendasMesPessoal - recorrenciaConfirmada} recorrencia={recorrenciaConfirmada} recorrenciaAguardando={recorrenciaAguardando} jaPago={jaPago} />
       )}
 
       {ehDiretor && (
@@ -244,6 +261,12 @@ export default async function ComissaoNegocioPage({ searchParams }: { searchPara
           {jaPago > 0 && (
             <p className="text-xs text-stone-500">
               Já recebido antecipadamente: {moeda(jaPago)} · a receber: <span className="text-stone-300">{moeda(totalPessoal - jaPago)}</span>
+            </p>
+          )}
+          {(recorrenciaConfirmada > 0 || recorrenciaAguardando > 0) && (
+            <p className="text-xs text-stone-500">
+              Vendas {moeda(totalPessoal - recorrenciaConfirmada)} · recorrência confirmada {moeda(recorrenciaConfirmada)}
+              {recorrenciaAguardando > 0 && <span className="text-amber-400"> · {moeda(recorrenciaAguardando)} aguardando validação (fora do total)</span>}
             </p>
           )}
           <ul className="mt-2 divide-y divide-imperium-line text-sm">
@@ -263,6 +286,12 @@ export default async function ComissaoNegocioPage({ searchParams }: { searchPara
         </div>
       )}
 
+      {ehDiretor && recorrencias.some((i) => i.status === "pendente") && (!foco || NEGOCIOS_COM_RECORRENCIA.includes(foco.slug)) && (
+        <Link href={`/auditoria-comissao?mes=${ano}-${String(mes).padStart(2, "0")}`} className="block rounded-lg border border-amber-400/50 bg-imperium-surface p-3 text-sm text-amber-300 hover:border-amber-400">
+          {recorrencias.filter((i) => i.status === "pendente").length} recorrências esperam sua validação neste mês →
+        </Link>
+      )}
+
       {casosPendentes > 0 && (
         <Link href={`/auditoria-comissao?mes=${ano}-${String(mes).padStart(2, "0")}`} className="block rounded-lg border border-amber-400/50 bg-imperium-surface p-3 text-sm text-amber-300 hover:border-amber-400">
           {casosPendentes} {casosPendentes === 1 ? "venda dos Galácticos espera" : "vendas dos Galácticos esperam"} sua auditoria antes do fechamento →
@@ -274,6 +303,15 @@ export default async function ComissaoNegocioPage({ searchParams }: { searchPara
       </p>
 
       {mostraFinance && <ExplicacaoComissaoFinance completo={ehDiretor || headDe.has("vorp-finance")} />}
+
+      {comRecorrencia.length > 0 && (
+        <MinhaRecorrencia
+          itens={recorrencias.filter((i) => comRecorrencia.includes(i.slug))}
+          profileId={user.id}
+          mesLabel={MESES[mes] + " de " + ano}
+          pagamento={dataBR(dados[0]?.pagamento ?? seg + "-15")}
+        />
+      )}
 
       {blocoSdr}
 
@@ -422,6 +460,7 @@ export default async function ComissaoNegocioPage({ searchParams }: { searchPara
                                   {PAPEL[i.papel]}
                                   {i.tipo === "desagio" && " · deságio"}
                                   {i.tipo === "implantacao" && " · implantação acima de R$ 2.500"}
+                                  {i.tipo === "recorrencia" && " · recorrência confirmada"}
                                 </td>
                                 <td className="py-1 text-right">
                                   {i.ajustado ? "valor definido" : `${i.pct.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}% de ${moeda(i.base)}`}

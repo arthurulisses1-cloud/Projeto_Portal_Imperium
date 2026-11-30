@@ -24,6 +24,7 @@
 import { buscarDecisoesRecorrencia, type DecisaoRecorrencia } from "@/lib/auditoria-comissao";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { buscarValidacoes, type ValidacaoRecorrencia } from "@/lib/recorrencia-validacoes";
 
 export type Canal = "outbound" | "inbound" | "indicacao" | "eventos";
 export type PapelComissao = "closer" | "sdr" | "bdr" | "head" | "diretor";
@@ -331,7 +332,7 @@ export type ItemComissao = {
   pct: number;
   base: number;
   valor: number;
-  tipo?: "base" | "desagio" | "implantacao";
+  tipo?: "base" | "desagio" | "implantacao" | "recorrencia";
   /** Valor recebido da venda (a base pode ser menor, como o teto de 3 x MRR da Vorp). */
   recebido: number;
   mrr: number | null;
@@ -455,6 +456,14 @@ export async function buscarComissoesNegocios(supabase: SupabaseClient, ano: num
     }
   }
 
+  // Recorrência: só o que o Diretor confirmou para este mês entra na comissão (lida no servidor; sem a tabela, nada).
+  let confirmadas: ValidacaoRecorrencia[] = [];
+  try {
+    confirmadas = (await buscarValidacoes(createAdminClient(), ids as string[])).validacoes.filter((v) => v.status === "confirmada" && v.mes === inicio);
+  } catch (e) {
+    console.error("buscarComissoesNegocios: recorrências confirmadas indisponíveis:", e);
+  }
+
   const nomePor = new Map((perfis ?? []).map((p) => [p.id as string, p.full_name as string]));
   const diretorId = (diretor ?? [])[0]?.id ?? null;
 
@@ -540,6 +549,19 @@ export async function buscarComissoesNegocios(supabase: SupabaseClient, ano: num
           decisaoRecorrencia: decisoes.get(v.id as string) ?? null,
         });
         porPessoa.set(l.beneficiarioId, pessoa);
+      }
+    }
+
+    for (const r of confirmadas.filter((c) => c.negocio_id === n.id)) {
+      for (const parte of r.valores) {
+        const pessoa = porPessoa.get(parte.profile_id) ?? { id: parte.profile_id, nome: nomePor.get(parte.profile_id) ?? "—", total: 0, pago: 0, porPapel: {}, itens: [] };
+        const papel = parte.papel as PapelComissao;
+        const valor = Number(parte.valor);
+        pessoa.total += valor;
+        pessoa.porPapel[papel] = (pessoa.porPapel[papel] ?? 0) + valor;
+        // recebido 0: a recorrência não é uma venda do mês.
+        pessoa.itens.push({ vendaId: "rec:" + r.id, data: r.mes, cliente: r.cliente, papel, pct: Number(parte.pct), base: r.base, valor, tipo: "recorrencia", recebido: 0, mrr: r.base, tipoContrato: null, implantacao: null, primeiroContrato: false });
+        porPessoa.set(parte.profile_id, pessoa);
       }
     }
 
