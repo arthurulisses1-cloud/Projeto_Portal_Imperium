@@ -10,7 +10,7 @@
 //    "RQA validada" que o closer preenche no Pipefácil: "sim" = validada, "não" = recusada, vazio =
 //    aguardando validação;
 //  - vendas em MRR e recebido: tabela vendas, onde a pessoa é o SDR (indicador) ou quem fechou.
-import { VORP_TRAVA_ACIMA_DE } from "@/lib/comissao-negocio";
+import { crmNaVorp, percentuais, VORP_TRAVA_ACIMA_DE } from "@/lib/comissao-negocio";
 import { buscarValidacoes, mapaDeSaidas } from "@/lib/recorrencia-validacoes";
 import { buscarDecisoesRecorrencia, type DecisaoRecorrencia } from "@/lib/auditoria-comissao";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -416,7 +416,7 @@ export function planoVorp(v: { valor: number; mrr: number | null; valor_antecipa
 const mesAno = (iso: string) => iso.slice(5, 7) + "/" + iso.slice(0, 4);
 
 /** A venda gera recorrência? Match Sales: plano pago de uma vez só gera depois do período pago; sinal aguarda o restante (pura). */
-export function recorrenciaDaVenda(i: Pick<ItemComissao, "recebido" | "mrr" | "tipoContrato" | "implantacao" | "primeiroContrato" | "data" | "decisaoRecorrencia" | "valorAntecipado" | "valorTotalContrato">, hoje: string, detectarPrepago: RegraPrepago): { gera: boolean; texto: string } {
+export function recorrenciaDaVenda(i: Pick<ItemComissao, "recebido" | "mrr" | "tipoContrato" | "implantacao" | "primeiroContrato" | "data" | "decisaoRecorrencia" | "valorAntecipado" | "valorTotalContrato" | "crmNaVorp">, hoje: string, detectarPrepago: RegraPrepago): { gera: boolean; texto: string } {
   // A decisão do Diretor na auditoria vale mais que a regra.
   const d = i.decisaoRecorrencia;
   if (d?.recorrencia === "nao_gera") return { gera: false, texto: "Não · definido na auditoria" };
@@ -424,6 +424,9 @@ export function recorrenciaDaVenda(i: Pick<ItemComissao, "recebido" | "mrr" | "t
     const futuro = !!d.inicio && hoje.slice(0, 7) < d.inicio.slice(0, 7);
     return { gera: true, texto: "Sim · " + (futuro ? "a partir de " + d.inicio!.slice(5, 7) + "/" + d.inicio!.slice(0, 4) : "mensal") + " (auditoria)" };
   }
+  const crm = i.crmNaVorp;
+  if (crm?.parcelas) return { gera: true, texto: "Sim · CRM: " + crm.parcelas.quantidade + " mensalidades na carteira, a partir de " + mesAno(somaMesesData(i.data, 1)) };
+  if (crm) return { gera: false, texto: "Não · CRM pago " + crm.meses + " meses, só se renovar a partir de " + mesAno(somaMesesData(i.data, crm.meses)) };
   if (!(Number(i.mrr) > 0) || !i.primeiroContrato) return { gera: false, texto: "Não · sem mensalidade" };
   if (detectarPrepago === "vorp") {
     const plano = planoVorp({ valor: i.recebido, mrr: i.mrr, valor_antecipado: i.valorAntecipado, valor_total_contrato: i.valorTotalContrato, tipo_contrato: i.tipoContrato });
@@ -483,6 +486,8 @@ export type ContratoCarteira = {
   saiu?: string | null;
   /** Período pago já terminou e não houve venda nova. */
   aguardaRenovacao?: boolean;
+  /** Acrópole: contrato de CRM, com o % do plano dos Galácticos. */
+  crm?: boolean;
   /** Acrópole acima de R$ 50 mil: o restante do contrato pago em parcelas na carteira (`atual` = 0 antes de começar). */
   parcela?: { valor: number; quantidade: number; inicio: string; atual: number } | null;
 };
@@ -625,16 +630,20 @@ export function montarCarteira(
     if (detectarPrepago === "vorp" && (!porChave.has(chave) || (!!c.pagoAte && v.data >= c.pagoAte))) {
       // 1º contrato, ou renovação depois do período pago: vale o plano deste lançamento.
       const plano = planoVorp({ valor: Number(v.valor), mrr: Number(v.mrr), valor_antecipado: v.valor_antecipado, valor_total_contrato: v.valor_total_contrato, tipo_contrato: v.tipo_contrato });
-      c.mesesPagos = plano.meses;
-      c.pagoAte = plano.meses > 1 ? somaMesesData(v.data, plano.meses) : null;
-      c.parcela = plano.parcela ? { ...plano.parcela, inicio: somaMesesData(v.data, 3), atual: 0 } : null;
+      const crm = crmNaVorp("vorp", v.crm_deal_id);
+      const meses = crm?.meses ?? plano.meses;
+      const parcela = crm ? crm.parcelas : plano.parcela;
+      c.crm = !!crm;
+      c.mesesPagos = meses;
+      c.pagoAte = meses > 1 ? somaMesesData(v.data, meses) : null;
+      c.parcela = parcela ? { ...parcela, inicio: somaMesesData(v.data, crm ? 1 : 3), atual: 0 } : null;
     }
     if (detectarPrepago === true && !porChave.has(chave)) {
       c.mesesPagos = mesesPagosDaVenda({ valor: Number(v.valor), mrr: Number(v.mrr), valor_implantacao: v.valor_implantacao, produto: v.produto, tipo_contrato: v.tipo_contrato });
       if (c.mesesPagos > 1) c.pagoAte = somaMesesData(v.data, c.mesesPagos);
       c.sinal = c.mesesPagos === 1 && ehSinalDePlano({ valor: Number(v.valor), mrr: Number(v.mrr), valor_implantacao: v.valor_implantacao, tipo_contrato: v.tipo_contrato });
     }
-    c.dupla = !!v.co_closer_id && v.co_closer_id !== v.profile_id;
+    c.dupla = !c.crm && !!v.co_closer_id && v.co_closer_id !== v.profile_id;
     if (v.decisao) c.decisao = v.decisao;
     c.ultimo = v.data;
     c.mrr = Number(v.mrr);
@@ -645,7 +654,8 @@ export function montarCarteira(
   return Array.from(porChave.values())
     .map((c) => {
       // Fechamento: quem recebe 10% sempre (sem BDR) usa 10; em dupla, metade da taxa de cada um.
-      const taxa = c.papel === "closer" && dezSempre && !c.comIndicador ? 10 : c.papel === "head" ? 0 : pctDe(c.papel, c.canal, c.comIndicador);
+      const doCrm = c.crm ? percentuais("matchsales", { id: "", valor: 0, canal: null, closerId: "x", closerCargo: null, indicadorId: c.comIndicador ? "y" : null }) : null;
+      const taxa = doCrm ? (c.papel === "sdr" ? doCrm.bdr : c.papel === "head" ? 0 : doCrm.closer) : c.papel === "closer" && dezSempre && !c.comIndicador ? 10 : c.papel === "head" ? 0 : pctDe(c.papel, c.canal, c.comIndicador);
       const pct = c.papel === "head" && gestao ? (gestao.diretorDe && c.dupla ? gestao.pct / 2 : gestao.pct) : (c.papel === "closer" && c.dupla ? taxa / 2 : taxa) + (c.somaGestao && gestao ? (c.gestaoCheia ? gestao.pct : gestao.pct / 2) : 0);
       // Contrato pago de uma vez: não gera recorrência até o fim do período pago (só vigora se houver renovação).
       const d = c.decisao;

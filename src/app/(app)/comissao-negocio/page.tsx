@@ -458,6 +458,7 @@ export default async function ComissaoNegocioPage({ searchParams }: { searchPara
                                 </td>
                                 <td className="py-1">
                                   {PAPEL[i.papel]}
+                                  {i.crm && " · CRM"}
                                   {i.tipo === "desagio" && " · deságio"}
                                   {i.tipo === "implantacao" && " · implantação acima de R$ 2.500"}
                                   {i.tipo === "recorrencia" && " · recorrência confirmada"}

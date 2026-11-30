@@ -1,7 +1,7 @@
 // Recorrências de um mês: quais contratos têm recorrência prevista e quanto cada pessoa recebe. O Diretor valida um a um
 // no fechamento; só o confirmado entra na comissão. Acrópole e Galácticos.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { canalComissaoMatch, comissaoDaVenda, MATCH_COMISSAO_10_SEMPRE, type Canal, type ContextoNegocio, type PapelComissao } from "@/lib/comissao-negocio";
+import { canalComissaoMatch, comissaoDaVenda, crmNaVorp, MATCH_COMISSAO_10_SEMPRE, type Canal, type ContextoNegocio, type PapelComissao } from "@/lib/comissao-negocio";
 import { ehSinalDePlano, mesesPagosDaVenda, planoVorp, somaMesesData } from "@/lib/sdr-negocio";
 import { buscarDecisoesRecorrencia, type DecisaoRecorrencia } from "@/lib/auditoria-comissao";
 import { buscarValidacoes, mapaDeSaidas, type StatusRecorrencia, type ValidacaoRecorrencia } from "@/lib/recorrencia-validacoes";
@@ -35,6 +35,8 @@ export type ContratoDoMes = {
   /** Valor sobre o qual a recorrência é calculada. */
   base: number;
   rotulo: string;
+  /** Acrópole: mensalidade de CRM, dividida pelo plano dos Galácticos. */
+  crm?: boolean;
 };
 
 /** Mesma chave da carteira. */
@@ -76,9 +78,10 @@ export function contratosDoMes(
       if (!plano || renovacao) {
         plano = v;
         const meses =
-          slug === "vorp"
+          crmNaVorp(slug, v.crm_deal_id)?.meses ??
+          (slug === "vorp"
             ? planoVorp({ ...v, valor: Number(v.valor) }).meses
-            : mesesPagosDaVenda({ ...v, valor: Number(v.valor), mrr: Number(v.mrr) });
+            : mesesPagosDaVenda({ ...v, valor: Number(v.valor), mrr: Number(v.mrr) }));
         pagoAte = meses > 1 ? somaMesesData(v.data, meses) : null;
         if (renovacao) decisao = null;
       }
@@ -95,6 +98,14 @@ export function contratosDoMes(
     const add = (base: number, rotulo: string) => saida.push({ chave, cliente: contrato!.cliente ?? "—", venda: contrato!, base, rotulo });
     if (decisao) {
       if (decisao.recorrencia === "gera" && !(decisao.inicio && mes < decisao.inicio.slice(0, 7))) add(mrr, "Mensalidade (definida na auditoria)");
+      continue;
+    }
+    const crm = crmNaVorp(slug, plano.crm_deal_id);
+    if (crm) {
+      const n = diferencaEmMeses(somaMesesData(plano.data, 1), mes) + 1;
+      if (crm.parcelas && n >= 1 && n <= crm.parcelas.quantidade) {
+        saida.push({ chave, cliente: contrato.cliente ?? "—", venda: plano, base: crm.parcelas.valor, rotulo: `CRM · mensalidade ${n} de ${crm.parcelas.quantidade}`, crm: true });
+      }
       continue;
     }
     if (slug === "vorp") {
@@ -131,6 +142,7 @@ export function partesDaRecorrencia(slug: string, contrato: ContratoDoMes, ctx: 
       coCloserId: v.co_closer_id ?? null,
       mrr: Number(v.mrr),
       primeiroContrato: true,
+      crm: contrato.crm ? { recebido: null, implantacao: 0, meses: 1, parcelas: null } : null,
     },
     ctx,
   );

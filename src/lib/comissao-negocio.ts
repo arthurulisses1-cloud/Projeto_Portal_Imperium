@@ -38,6 +38,8 @@ export type LinhaComissao = {
   valor: number;
   /** Finance: "base" (margem de 6%) ou "desagio" (excedente da comissão sobre a margem). Match: "implantacao" (excedente do setup). */
   tipo?: "base" | "desagio" | "implantacao";
+  /** Acrópole: linha da parte de CRM, calculada pelo plano dos Galácticos. */
+  crm?: boolean;
 };
 
 export type VendaParaComissao = {
@@ -68,7 +70,52 @@ export type VendaParaComissao = {
   coCloserId?: string | null;
   /** Match Sales: valor da implantação (setup) da venda. */
   implantacao?: number | null;
+  /** Acrópole: a venda tem uma parte de CRM, comissionada pelo plano dos Galácticos. */
+  crm?: RegraCrmNaVorp | null;
 };
+
+export type RegraCrmNaVorp = {
+  /** Quanto do recebido é CRM; null = a venda inteira. O restante segue a regra da Acrópole. */
+  recebido: number | null;
+  /** Implantação do CRM contida nesse recebido. */
+  implantacao: number;
+  /** Meses de contrato cobertos a partir da venda: antes disso não há renovação. */
+  meses: number;
+  /** Mensalidades do CRM ainda a receber, uma por mês a partir do mês seguinte (carteira). */
+  parcelas: { valor: number; quantidade: number } | null;
+};
+
+/**
+ * Vendas de CRM fechadas pela Acrópole em 11/2026 (decisão do Diretor, 2026-11-30), pelo id do negócio no CRM.
+ * Ajuste pontual: o Pipefácil ainda não separa o CRM dos outros produtos. Quando separar, a regra passa a vir de lá.
+ */
+export const CRM_NA_VORP: Record<string, RegraCrmNaVorp> = {
+  // CRM com o ano antecipado.
+  "1a889d06-c802-455d-bebd-e6ca00893605": { recebido: null, implantacao: 4000, meses: 12, parcelas: null },
+  // CRM (implantação + 1ª mensalidade) e outro produto na mesma venda.
+  "6d3d59f4-bdc8-45da-b28b-3611c971c6c7": { recebido: 3396.9, implantacao: 3000, meses: 12, parcelas: { valor: 396.9, quantidade: 11 } },
+};
+
+export const crmNaVorp = (slug: string, crmDealId: string | null | undefined): RegraCrmNaVorp | null =>
+  slug === "vorp" && crmDealId ? CRM_NA_VORP[crmDealId] ?? null : null;
+
+/**
+ * Parte de CRM pelo plano dos Galácticos, com a gestão de 2% para o Diretor (sem o Head dos Galácticos); o restante
+ * da venda pela regra da Acrópole. Quem agendou (indicador) entra como BDR; sem indicador, o co-responsável faz dupla.
+ */
+function comissaoCrmNaVorp(venda: VendaParaComissao, regra: RegraCrmNaVorp, ctx: ContextoNegocio): LinhaComissao[] {
+  const parteCrm = Math.min(venda.valor, regra.recebido ?? venda.valor);
+  const doCrm = comissaoDaVenda(
+    "matchsales",
+    { ...venda, crm: null, valor: parteCrm, implantacao: regra.implantacao, coCloserId: venda.indicadorId ? null : venda.coCloserId ?? null },
+    { headId: null, diretorId: null, comissao10Sempre: ctx.comissao10Sempre },
+  );
+  const gestao = percentuais("matchsales", venda)!.head;
+  if (ctx.diretorId) doCrm.push({ beneficiarioId: ctx.diretorId, papel: "diretor", pct: gestao, base: parteCrm, valor: (parteCrm * gestao) / 100 });
+  const resto = Math.round((venda.valor - parteCrm) * 100) / 100;
+  const doResto = resto > 0 ? comissaoDaVenda("vorp", { ...venda, crm: null, valor: resto, mrr: null, valorAntecipado: resto, valorTotalContrato: null }, ctx) : [];
+  return [...doCrm.map((l) => ({ ...l, crm: true })), ...doResto];
+}
 
 /** Match Sales: quem recebe sempre 10% no fechamento, mesmo no inbound (combinado com o time, 2026-11-18). */
 export const MATCH_COMISSAO_10_SEMPRE = ["Arthur Soares"];
@@ -188,6 +235,7 @@ export function comissaoDaVenda(slug: string, venda: VendaParaComissao, ctx: Con
   if (slug === "vorp-energy" && venda.recorrencia) return comissaoRecorrenciaEnergy(venda, ctx);
   if (slug === "vorp-finance") return comissaoFinance(venda, ctx);
   if (slug === "vorp" && venda.primeiroContrato === false) return [];
+  if (slug === "vorp" && venda.crm) return comissaoCrmNaVorp(venda, venda.crm, ctx);
   // Teto da Vorp, só em venda acima de R$ 50 mil: com valor antecipado e MRR, a base é no máximo 3 x MRR.
   // Sem o total do contrato (vendas do CRM), o tamanho é o próprio valor recebido.
   const tamanho = Math.max(venda.valorTotalContrato ?? 0, venda.valorAntecipado ?? 0, venda.valor);
@@ -333,6 +381,10 @@ export type ItemComissao = {
   base: number;
   valor: number;
   tipo?: "base" | "desagio" | "implantacao" | "recorrencia";
+  /** Linha da parte de CRM de uma venda da Acrópole. */
+  crm?: boolean;
+  /** Regra de CRM da venda (define a recorrência dela). */
+  crmNaVorp?: RegraCrmNaVorp | null;
   /** Valor recebido da venda (a base pode ser menor, como o teto de 3 x MRR da Vorp). */
   recebido: number;
   mrr: number | null;
@@ -501,6 +553,7 @@ export async function buscarComissoesNegocios(supabase: SupabaseClient, ano: num
         fundoMatri: fundoMatriPorVenda.get(v.id as string) ?? null,
         coCloserId: (v.co_closer_id as string | null | undefined) ?? null,
         implantacao: v.valor_implantacao === null || v.valor_implantacao === undefined ? null : Number(v.valor_implantacao),
+        crm: crmNaVorp(n.slug, v.crm_deal_id as string | null),
       };
       let linhasVenda = comissaoDaVenda(n.slug, venda, ctx);
       const ajustesVenda = ajustesPor.get(v.id as string) ?? [];
@@ -537,6 +590,8 @@ export async function buscarComissoesNegocios(supabase: SupabaseClient, ano: num
           base: l.base,
           valor: l.valor,
           tipo: l.tipo,
+          crm: l.crm,
+          crmNaVorp: venda.crm ?? null,
           recebido: Number(v.valor),
           mrr: venda.mrr ?? null,
           tipoContrato: (v.tipo_contrato as string | null) ?? null,

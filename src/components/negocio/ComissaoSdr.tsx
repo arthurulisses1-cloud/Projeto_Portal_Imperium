@@ -199,10 +199,17 @@ export function TabelaComissaoMes({ itens, hoje, detectarPrepago }: { itens: Ite
                     <td className="num py-1.5 text-right tabular-nums text-stone-300">{moeda(l.recebido)}</td>
                     <td className={"max-w-[280px] py-1.5 text-xs leading-snug " + (r.gera ? "text-success-bright" : "text-amber-400")}>{r.texto}</td>
                     <td className="num py-1.5 text-right tabular-nums text-stone-400">
-                      {normais.map((p) => pctTexto(p.pct)).join(" + ")}
+                      {l.crmNaVorp
+                        ? normais.map((p, n) => (
+                            <span key={n} className="block text-[11px]">
+                              {pctTexto(p.pct)} de {moeda(p.base)}
+                              {p.crm ? " (CRM)" : ""}
+                            </span>
+                          ))
+                        : normais.map((p) => pctTexto(p.pct)).join(" + ")}
                       {extra.map((p, n) => (
                         <span key={n} className="block text-[11px] text-stone-500">
-                          {normais[0] && normais[0].base < l.recebido ? "sobre " + moeda(normais[0].base) + " · " : ""}+ {pctTexto(p.pct)} de {moeda(p.base)} (implantação)
+                          {!l.crmNaVorp && normais[0] && normais[0].base < l.recebido ? "sobre " + moeda(normais[0].base) + " · " : ""}+ {pctTexto(p.pct)} de {moeda(p.base)} (implantação)
                         </span>
                       ))}
                     </td>
