@@ -19,10 +19,17 @@ describe("forecast por negócio", () => {
   it("dezembro repete as metas de novembro em todos os negócios", () => {
     for (const slug of Object.keys(PARAMETROS)) {
       for (const meta of [metaForecast, metaMrrForecast, metaSetupForecast, metaKwhForecast]) {
+        if (slug === "matchsales" && meta !== metaForecast && meta !== metaKwhForecast) continue; // MRR fixado pelo Diretor, abaixo
         expect(meta(slug, 2026, 12)).toBe(meta(slug, 2026, 11));
       }
     }
     expect(metaForecast("vorp", 2026, 12)).toBe(100000);
+  });
+  it("Match Sales em dezembro: MRR de R$ 25.000, recebimento igual ao de novembro e o setup é a diferença", () => {
+    expect(metaMrrForecast("matchsales", 2026, 12)).toBe(25000);
+    expect(metaForecast("matchsales", 2026, 12)).toBe(metaForecast("matchsales", 2026, 11));
+    expect(metaSetupForecast("matchsales", 2026, 12)).toBeCloseTo(metaForecast("matchsales", 2026, 12) - 25000, 6);
+    expect(metaMrrForecast("matchsales", 2026, 11)).toBeCloseTo(13649, -1);
   });
   it("Energy: novembro = 62.192 (1ª conta do outbound + referidos; inbound cai em dezembro)", () => {
     expect(Math.round(metaForecast("vorp-energy", 2026, 11))).toBe(62192);

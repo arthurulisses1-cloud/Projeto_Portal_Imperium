@@ -111,6 +111,10 @@ export function vendasDoMes(
 /** Metas de recebimento definidas pelo Diretor, que valem no lugar do forecast (a meta de MRR segue o forecast). */
 export const META_RECEBIDO_FIXA: Record<string, Record<string, number>> = { vorp: { "2026-11": 100000 } };
 
+/** Metas de MRR definidas pelo Diretor (mês real, não o índice do forecast); a de recebimento do mês não muda e o setup é a diferença. */
+export const META_MRR_FIXA: Record<string, Record<string, number>> = { matchsales: { "2026-12": 25000 } };
+const mrrFixa = (slug: string, ano: number, mes: number): number | undefined => META_MRR_FIXA[slug]?.[`${ano}-${String(mes).padStart(2, "0")}`];
+
 /** Meta de recebimento (R$) do negócio no mês, ou 0 se não houver forecast. */
 export function metaForecast(slug: string, ano: number, mes: number): number {
   const p = PARAMETROS[slug];
@@ -170,6 +174,8 @@ export function metaSetupForecast(slug: string, ano: number, mes: number): numbe
   const p = PARAMETROS[slug];
   const i = indiceMes(ano, mes);
   if (!p || i < 0) return 0;
+  const fixa = mrrFixa(slug, ano, mes);
+  if (fixa !== undefined) return Math.max(0, metaForecast(slug, ano, mes) - fixa);
   return vendasDoMes(p, i).total * MATCH_SETUP;
 }
 
@@ -179,6 +185,8 @@ export function metaMrrForecast(slug: string, ano: number, mes: number): number 
   const p = PARAMETROS[slug];
   const i = indiceMes(ano, mes);
   if (!p || i < 0) return 0;
+  const fixa = mrrFixa(slug, ano, mes);
+  if (fixa !== undefined) return fixa;
   const vendas = Array.from({ length: i + 1 }, (_, j) => vendasDoMes(p, j).total);
   const ticket = slug === "vorp" ? VORP_TICKET_MENSAL : MATCH_TICKET_MENSAL;
   return vendas.reduce((acc, v, j) => acc + v * ticket * Math.pow(1 - p.churn, i - j), 0);
