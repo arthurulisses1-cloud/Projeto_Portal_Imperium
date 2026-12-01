@@ -305,10 +305,28 @@ export function calcularFunilUnico(deals: DealCrm[], eventos: EventoCrm[], funil
   funil.etapas.forEach((e, i) => e.stages.forEach((s) => posicao.set(s, i)));
   const entradas = funil.etapas.map((e, i) => (e.stages.length === 0 ? i : -1)).filter((i) => i >= 0);
 
+  // Conta pega que não serviu: perdido por um destes motivos conta como se tivesse subido a conta, no dia da perda.
+  const norm = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase();
+  const porPerda = funil.contaPorPerda;
+  const posConta = porPerda ? funil.etapas.findIndex((e) => e.chave === porPerda.etapa) : -1;
+  const motivosConta = new Set((porPerda?.motivos ?? []).map(norm));
+  const sinteticos: { deal_id: string; pos: number; ocorrido_em: string }[] = [];
+  if (posConta >= 0) {
+    for (const d of deals) {
+      if (d.status === "lost" && d.fechado_em && d.motivo_perda && motivosConta.has(norm(d.motivo_perda))) {
+        sinteticos.push({ deal_id: d.deal_id, pos: posConta, ocorrido_em: d.fechado_em });
+      }
+    }
+  }
+
   // Primeiro instante em que cada lead chegou em cada etapa (ou além).
   const chegada = new Map<string, (string | undefined)[]>();
-  for (const ev of eventos) {
-    const pos = ev.stage_id ? posicao.get(ev.stage_id) : undefined;
+  const passos = [
+    ...eventos.map((ev) => ({ deal_id: ev.deal_id, ocorrido_em: ev.ocorrido_em, pos: ev.stage_id ? posicao.get(ev.stage_id) : undefined })),
+    ...sinteticos,
+  ];
+  for (const ev of passos) {
+    const pos = ev.pos;
     if (pos === undefined) continue;
     const marcas = chegada.get(ev.deal_id) ?? [];
     for (let i = 0; i <= pos; i++) {

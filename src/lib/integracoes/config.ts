@@ -92,7 +92,16 @@ export type CriterioMql = "faturamento" | "cargo" | "tamanho_time";
  * Etapas em ordem. Um lead conta numa etapa no dia em que chegou pela primeira vez nela ou numa
  * etapa à frente. A etapa sem `stages` é a entrada: conta pela criação do lead.
  */
-export type FunilUnico = { titulo: string; etapas: { chave: string; label: string; stages: string[] }[] };
+export type FunilUnico = {
+  titulo: string;
+  etapas: { chave: string; label: string; stages: string[] }[];
+  /**
+   * Conta que foi pega e não serviu: o time manda direto para a perda (a etapa da conta exige campos obrigatórios que a
+   * Sunne não liberou tirar). O lead perdido por um destes motivos conta na etapa `etapa` (e nas anteriores) no dia da
+   * perda, se não passou por ela antes (decisão do Diretor, 01/12/2026).
+   */
+  contaPorPerda?: { etapa: string; motivos: string[] };
+};
 
 export const CRM_POR_NEGOCIO: Record<string, ConfigCrm> = {
   vorp: {
@@ -318,6 +327,10 @@ export const CRM_POR_NEGOCIO: Record<string, ConfigCrm> = {
         { chave: "is_validacao_comercial", label: "Validação Comercial", stages: ["d7a84f4a-7e29-473f-ac87-206ea34c351f"] },
         { chave: "is_ganho", label: "Ganho", stages: ["6ec9fb40-184f-442b-a0cb-5fc7f0b89bac"] },
       ],
+      contaPorPerda: {
+        etapa: "is_conta_coletada",
+        motivos: ["Consumo baixo", "Desqualificado por Consumo", "Baixa Renda", "Possui Projeto Solar"],
+      },
     },
     recebidoPeloCrm: true,
     // A conta da Sunne tem muito movimento (~12 mil eventos só em novembro) e a API não filtra o

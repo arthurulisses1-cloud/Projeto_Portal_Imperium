@@ -474,6 +474,23 @@ describe("Energy (funil Inside Sales do Pipefácil da Sunne)", () => {
     expect(r.every((x) => x.canal === "outbound")).toBe(true);
   });
 
+  it("perdido por conta inviável conta como conta subida, no dia da perda, sem contar duas vezes", () => {
+    const perdido = (id: string, motivo: string) => deal({ deal_id: id, criado_em: "2026-11-03T13:00:00Z", status: "lost", fechado_em: "2026-11-10T15:00:00Z", motivo_perda: motivo });
+    const deals = [
+      perdido("a", "Baixa Renda"),
+      perdido("b", "possui projeto solar"), // sem acento/caixa
+      perdido("c", "Fora do perfil"), // outro motivo: não conta
+      perdido("d", "Consumo baixo"), // já tinha passado pela conta
+    ];
+    const eventos = [ev("d", IS.conta, "2026-11-05T15:00:00Z"), ev("c", IS.perda, "2026-11-10T15:00:00Z")];
+    const r = calcularFunilUnico(deals, eventos, funil, "2026-11-01", "2026-12-01");
+    expect(soma(r, "is_conta_coletada")).toBe(3);
+    expect(soma(r, "is_conectados")).toBe(3);
+    expect(r.find((x) => x.etapa === "is_conta_coletada" && x.data === "2026-11-10")?.quantidade).toBe(2);
+    expect(r.find((x) => x.etapa === "is_conta_coletada" && x.data === "2026-11-05")?.quantidade).toBe(1);
+    expect(soma(r, "is_reuniao_realizada")).toBe(0);
+  });
+
   it("chegada fora do intervalo não conta; data no fuso de Brasília", () => {
     const deals = [deal({ deal_id: "a", criado_em: "2026-12-01T02:00:00Z" })]; // 30/11 em Brasília
     const r = calcularFunilUnico(deals, [ev("a", IS.conectados, "2026-12-01T12:00:00Z")], funil, "2026-11-01", "2026-12-01");
