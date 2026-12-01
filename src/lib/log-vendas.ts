@@ -160,6 +160,9 @@ export function linhasDoMatri(linhas: LinhaVenda[], empresa: Empresa, pessoa: Re
   });
 }
 
+/** Aparecem na conta do Energy na Sunne ou no Pipefácil, mas não são do time: as vendas deles ficam fora do log (Diretor, 01/12/2026). */
+export const FORA_DO_LOG_ENERGY = ["Jardel Soares"];
+
 export type LeadEnergy = {
   deal_id: string;
   negocio_id: string;
@@ -207,13 +210,14 @@ export function linhasDoEnergy(
   return Array.from(meses).flatMap((mes) => {
     const [ano, m] = mes.split("-").map(Number);
     const proximo = m === 12 ? `${ano + 1}-01-01` : `${ano}-${String(m + 1).padStart(2, "0")}-01`;
-    return consolidarGanhosEnergy(deals, ganhos, casados, negocioId, `${mes}-01`, proximo).map((g): VendaLog => {
+    return consolidarGanhosEnergy(deals, ganhos, casados, negocioId, `${mes}-01`, proximo).flatMap((g): VendaLog[] => {
       const sunne = dealPor.get(g.id);
       const lead = sunne ? leadDaSunne(sunne) : leadPor.get(g.id);
       const v = sunne ? vendedores.get(sunne.organizationId) : undefined;
       const vendedor = sunne ? v?.pessoa ?? v?.nome ?? null : nomeCrm(lead?.responsavel_user_id ?? null);
+      if (vendedor && FORA_DO_LOG_ENERGY.some((n) => semAcento(vendedor).startsWith(semAcento(n)))) return [];
       const kwh = sunne?.averageConsumption ?? null;
-      return {
+      return [{
         id: g.id,
         data: g.data,
         ...empresa,
@@ -226,7 +230,7 @@ export function linhasDoEnergy(
         detalhes: [...(kwh !== null ? [`${kwh.toLocaleString("pt-BR")} kWh`] : []), sunne ? "fechado na Sunne" : "Ganho no Pipefácil, fora da Sunne"],
         alertas: [],
         nota: null,
-      };
+      }];
     });
   });
 }
@@ -270,7 +274,15 @@ async function tudo<T>(consulta: (de: number, ate: number) => PromiseLike<{ data
 
 export type EmpresaDoLog = { slug: string; nome: string };
 
-export async function buscarLogDeVendas(admin: SupabaseClient): Promise<{ vendas: VendaLog[]; empresas: EmpresaDoLog[]; avisos: string[] }> {
+export async function buscarLogDeVendas(
+  admin: SupabaseClient,
+  opcoes: {
+    /** Anotações da auditoria de comissão: só para o Diretor. */
+    notasDaAuditoria: boolean;
+    /** Negócios que a pessoa pode ver (slugs); null = todos. */
+    somente: ReadonlySet<string> | null;
+  },
+): Promise<{ vendas: VendaLog[]; empresas: EmpresaDoLog[]; avisos: string[] }> {
   const avisos: string[] = [];
   const [negocios, linhas, perfis, estado, registros, notas] = await Promise.all([
     admin.from("negocios").select("id, slug, nome, equipe_nome").order("ordem"),
@@ -278,7 +290,7 @@ export async function buscarLogDeVendas(admin: SupabaseClient): Promise<{ vendas
     tudo<{ id: string; full_name: string | null; nomes_planilha: string[] | null }>((de, ate) => admin.from("profiles").select("id, full_name, nomes_planilha").order("id").range(de, ate), "as pessoas"),
     admin.from("integracao_estado").select("chave, valor").like("chave", "pipefacil:%"),
     buscarAReceber(admin),
-    admin.from("auditoria_vendas").select("venda_id, nota").not("nota", "is", null),
+    opcoes.notasDaAuditoria ? admin.from("auditoria_vendas").select("venda_id, nota").not("nota", "is", null) : Promise.resolve({ data: [] }),
   ]);
   if (negocios.error) throw new Error("Erro lendo os negócios: " + negocios.error.message);
 
@@ -305,6 +317,7 @@ export async function buscarLogDeVendas(admin: SupabaseClient): Promise<{ vendas
   const empresas: EmpresaDoLog[] = [];
   for (const n of negocios.data ?? []) {
     const slug = n.slug as string;
+    if (opcoes.somente && !opcoes.somente.has(slug)) continue;
     const empresa = { negocio: slug, empresa: (n.equipe_nome as string | null) || (n.nome as string) };
     empresas.push({ slug, nome: empresa.empresa });
     const doNegocio = linhas.filter((v) => v.negocio_id === n.id);

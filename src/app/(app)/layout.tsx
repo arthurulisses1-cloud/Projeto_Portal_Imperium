@@ -50,7 +50,7 @@ type NavConfigEntry =
 // Campanhas virou um atalho na lateral do Mural em vez de aba fixa.
 const NAV_ITEMS: NavConfigEntry[] = [
   { type: "link", href: "/", label: "Mural", roles: ["sdr", "closer", "lider", "diretor", "investidor", "analista"], area: "mural" },
-  { type: "link", href: "/log-vendas", label: "Log de Vendas", roles: ["diretor"] },
+  { type: "link", href: "/log-vendas", label: "Log de Vendas", roles: ["diretor", "analista"] },
   { type: "link", href: "/compromisso", label: "Compromisso", roles: ["sdr", "closer", "lider"] },
   { type: "link", href: "/tarefas", label: "Tarefas", roles: ["sdr", "closer", "lider", "diretor", "analista"], area: "tarefas" },
   // SDR só vê o funil de Repasse de Entrevistas (mesma rota, visão restrita).

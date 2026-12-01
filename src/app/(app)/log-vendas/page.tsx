@@ -2,6 +2,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { buscarNegociosVisiveis } from "@/lib/negocios";
+import { VISAO_EXECUTIVA } from "@/lib/visao-executiva";
 import { Table, Td, Th, Tr } from "@/components/ui/Table";
 import { buscarLogDeVendas, filtrarLog, totaisDoLog, type VendaLog } from "@/lib/log-vendas";
 
@@ -51,7 +53,7 @@ function Linha({ v }: { v: VendaLog }) {
   );
 }
 
-/** Log de Vendas: venda a venda, de todos os negócios e de qualquer época. Só o Diretor. */
+/** Log de Vendas: venda a venda, de qualquer época. Diretor e analistas (cada um nos negócios que pode ver). */
 export default async function LogVendasPage({ searchParams }: { searchParams: { empresa?: string; mes?: string; busca?: string } }) {
   const supabase = await createClient();
   const {
@@ -59,9 +61,13 @@ export default async function LogVendasPage({ searchParams }: { searchParams: { 
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
   const { data: eu } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-  if (eu?.role !== "diretor") redirect("/");
+  const diretor = eu?.role === "diretor";
+  // A visão executiva também é conta de analista, mas fica de fora (o middleware já a bloqueia).
+  if (!diretor && (eu?.role !== "analista" || VISAO_EXECUTIVA.has(user.id))) redirect("/");
 
-  const { vendas, empresas, avisos } = await buscarLogDeVendas(createAdminClient());
+  // Analista com vínculo vê só os negócios dele, como no restante do portal.
+  const somente = diretor ? null : new Set((await buscarNegociosVisiveis(supabase, user.id, eu.role)).map((n) => n.slug));
+  const { vendas, empresas, avisos } = await buscarLogDeVendas(createAdminClient(), { notasDaAuditoria: diretor, somente });
   const filtro = { negocio: searchParams.empresa || undefined, mes: searchParams.mes || undefined, busca: searchParams.busca || undefined };
   const filtradas = filtrarLog(vendas, filtro);
   const total = totaisDoLog(filtradas);
@@ -80,7 +86,7 @@ export default async function LogVendasPage({ searchParams }: { searchParams: { 
     <main className="mx-auto max-w-6xl space-y-4 px-6 py-8">
       <div>
         <h1 className="font-display text-2xl text-gold-bright">Log de Vendas</h1>
-        <p className="mt-1 text-sm text-stone-400">Todas as vendas de todos os negócios, da mais recente para a mais antiga.</p>
+        <p className="mt-1 text-sm text-stone-400">Venda a venda, da mais recente para a mais antiga.</p>
       </div>
 
       <form method="get" className="flex flex-wrap items-end gap-3">
