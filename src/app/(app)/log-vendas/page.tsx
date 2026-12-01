@@ -3,7 +3,6 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { buscarNegociosVisiveis } from "@/lib/negocios";
-import { VISAO_EXECUTIVA } from "@/lib/visao-executiva";
 import { Table, Td, Th, Tr } from "@/components/ui/Table";
 import { buscarLogDeVendas, filtrarLog, totaisDoLog, type VendaLog } from "@/lib/log-vendas";
 
@@ -62,11 +61,10 @@ export default async function LogVendasPage({ searchParams }: { searchParams: { 
   if (!user) redirect("/login");
   const { data: eu } = await supabase.from("profiles").select("role").eq("id", user.id).single();
   const diretor = eu?.role === "diretor";
-  // A visão executiva também é conta de analista, mas fica de fora (o middleware já a bloqueia).
-  if (!diretor && (eu?.role !== "analista" || VISAO_EXECUTIVA.has(user.id))) redirect("/");
+  if (!diretor && eu?.role !== "analista") redirect("/");
 
   // Analista com vínculo vê só os negócios dele, como no restante do portal.
-  const somente = diretor ? null : new Set((await buscarNegociosVisiveis(supabase, user.id, eu.role)).map((n) => n.slug));
+  const somente = diretor ? null : new Set((await buscarNegociosVisiveis(supabase, user.id, "analista")).map((n) => n.slug));
   const { vendas, empresas, avisos } = await buscarLogDeVendas(createAdminClient(), { notasDaAuditoria: diretor, somente });
   const filtro = { negocio: searchParams.empresa || undefined, mes: searchParams.mes || undefined, busca: searchParams.busca || undefined };
   const filtradas = filtrarLog(vendas, filtro);

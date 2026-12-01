@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { rotaLiberadaVisaoExecutiva } from "./visao-executiva";
 
 describe("visão executiva sem financeiro", () => {
-  it("abre Mural, Dados e Pessoas", () => {
-    for (const r of ["/", "/negocio", "/pace-negocio", "/esforco-3c", "/auditoria-comercial", "/compromissos", "/metas", "/tv", "/legado", "/auth/signout"]) {
+  it("abre Mural, Dados, Pessoas e o Log de Vendas", () => {
+    for (const r of ["/", "/log-vendas", "/negocio", "/pace-negocio", "/esforco-3c", "/auditoria-comercial", "/compromissos", "/metas", "/tv", "/legado", "/auth/signout"]) {
       expect(rotaLiberadaVisaoExecutiva(r), r).toBe(true);
     }
   });
