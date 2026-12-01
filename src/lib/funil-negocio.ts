@@ -3,7 +3,7 @@
 // src/lib/integracoes) nos negócios que já têm integração; nos demais fica vazio.
 // Mapeamento de etapas (premissa): Finance usa Entrevistas e Subidos no lugar de
 // Reunião e Proposta; Energy usa Contas subidas no lugar de Proposta.
-import { PARAMETROS, RAMP_UP, indiceMes, vendasDoMes, type CanalFunil } from "@/lib/forecast-negocios";
+import { PARAMETROS, indiceMes, rampDoMes, vendasDoMes, type CanalFunil } from "@/lib/forecast-negocios";
 import { CANAIS_OCASIONAIS, CRM_POR_NEGOCIO, ETAPAS_PORTAL, TAXA_TENTATIVA_ALO, TRESC_POR_NEGOCIO, type CanalPortal } from "@/lib/integracoes/config";
 import { chaveVisao, type Qualificacao, type Recorte } from "@/lib/integracoes/realizado";
 
@@ -72,7 +72,7 @@ export function funisDoMes(slug: string, ano: number, mes: number): FunilDoCanal
   const p = PARAMETROS[slug];
   const i = indiceMes(ano, mes);
   if (!p || i < 0) return [];
-  const ramp = RAMP_UP[`${ano}-${String(mes).padStart(2, "0")}`] ?? 1;
+  const ramp = rampDoMes(i);
   const funis: FunilDoCanal[] = [];
   if (p.outbound) {
     let etapas = montar(etapasDe(slug, "outbound"), ETAPAS_PORTAL.outbound, p.outbound, ramp);

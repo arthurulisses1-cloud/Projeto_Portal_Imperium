@@ -69,10 +69,21 @@ function produto(volume: number, taxas: number[]): number {
   return taxas.reduce((acc, t) => acc * t, volume);
 }
 
-/** Meses desde o início do forecast (nov/2026 = 0). Negativo = antes do forecast. */
+/**
+ * Meses que ficam com as mesmas metas de outro. Dezembro é um mês mais curto e repete as de novembro (decisão do
+ * Diretor, 01/12/2026): recebimento, MRR, setup, kWh e funil. De janeiro em diante segue o forecast.
+ */
+export const METAS_REPETIDAS: Record<string, string> = { "2026-12": "2026-11" };
+
+/** Posição no forecast do mês que dá as metas (nov/2026 = 0). Negativo = antes do forecast. */
 export function indiceMes(ano: number, mes: number): number {
-  return (ano - INICIO.ano) * 12 + (mes - INICIO.mes);
+  const repetido = METAS_REPETIDAS[`${ano}-${String(mes).padStart(2, "0")}`];
+  const [a, m] = repetido ? repetido.split("-").map(Number) : [ano, mes];
+  return (a - INICIO.ano) * 12 + (m - INICIO.mes);
 }
+
+/** Ramp-up do mês na posição i do forecast. */
+export const rampDoMes = (i: number) => RAMP_UP[chaveMes(i)] ?? 1;
 
 function chaveMes(i: number): string {
   const total = INICIO.mes - 1 + i;
@@ -86,7 +97,7 @@ export function vendasDoMes(
   p: ParametrosForecast,
   i: number,
 ): { outbound: number; inbound: number; referidos: number; referidosOutbound: number; referidosInbound: number; total: number } {
-  const ramp = RAMP_UP[chaveMes(i)] ?? 1;
+  const ramp = rampDoMes(i);
   const outbound = p.outbound ? produto(p.outbound.volume, p.outbound.taxas) * ramp : 0;
   const inbound = p.inbound ? produto(p.inbound.volume, p.inbound.taxas) * ramp : 0;
   const r = p.referidos;
