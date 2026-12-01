@@ -225,6 +225,16 @@ export function percentuais(slug: string, venda: VendaParaComissao): { closer: n
   return null;
 }
 
+/**
+ * Acrópole: vendas que a pessoa fez sozinha (pré-vendas e fechamento) e em que o Diretor manda pagar o % de SDR além do
+ * de closer. Chave = negócio no CRM. Madrugão Lanches, Jorge Abudi (2026-12-01).
+ */
+export const VORP_SDR_E_CLOSER: ReadonlySet<string> = new Set(["ef42d0e1-41b8-4ec9-b71e-5b9dc912172b"]);
+
+/** Quem leva o % de pré-vendas: o indicador da venda ou, nas vendas acima, quem fechou (pura). */
+export const indicadorDaVenda = (slug: string, v: { indicador_id?: string | null; profile_id: string | null; crm_deal_id?: string | null }) =>
+  v.indicador_id ?? (slug === "vorp" && v.crm_deal_id && VORP_SDR_E_CLOSER.has(v.crm_deal_id) ? v.profile_id : null);
+
 /** Vorp: a trava de 3 x MRR só vale para vendas acima deste valor. */
 export const VORP_TRAVA_ACIMA_DE = 50000;
 
@@ -579,7 +589,7 @@ export async function buscarComissoesNegocios(supabase: SupabaseClient, ano: num
         canal: n.slug === "matchsales" ? canalComissaoMatch((v.canal as Canal | null) ?? null, etapaGanhoPorVenda.get(v.id as string)) : (v.canal as Canal | null) ?? null,
         closerId: v.profile_id,
         closerCargo: cargoDe.get(v.profile_id) ?? null,
-        indicadorId: v.indicador_id ?? null,
+        indicadorId: indicadorDaVenda(n.slug, v as { indicador_id?: string | null; profile_id: string | null; crm_deal_id?: string | null }),
         mrr: v.mrr === null || v.mrr === undefined ? null : Number(v.mrr),
         valorAntecipado: v.valor_antecipado === null || v.valor_antecipado === undefined ? null : Number(v.valor_antecipado),
         valorTotalContrato: v.valor_total_contrato === null || v.valor_total_contrato === undefined ? null : Number(v.valor_total_contrato),
