@@ -17,7 +17,7 @@ import { SecaoRecolhivel } from "@/components/negocio/SecaoRecolhivel";
 import { CardsValor } from "@/components/negocio/CardsValor";
 import type { FollowGravado } from "@/lib/integracoes/realizado";
 import { CRM_POR_NEGOCIO } from "@/lib/integracoes/config";
-import { buscarComissoesNegocios } from "@/lib/comissao-negocio";
+import { buscarComissoesNegocios, semComissaoDoDiretor } from "@/lib/comissao-negocio";
 import { VISAO_EXECUTIVA } from "@/lib/visao-executiva";
 import { resumirPerdidos, type PerdidosGravados } from "@/lib/perdidos";
 import PerdidosEstudo from "@/components/negocio/PerdidosEstudo";
@@ -134,7 +134,9 @@ export default async function NegocioDashboardPage({
 
   // A visão executiva entra como "head" na visão consolidada, mas não vê comissão.
   const ehGestor = (eu.role === "diretor" || atual.cargo === "head") && !VISAO_EXECUTIVA.has(viewer.effectiveId);
-  const comissao = ehGestor ? (await buscarComissoesNegocios(supabase, ano, mes, [atual.slug]))[0] : null;
+  const comissoes = ehGestor ? await buscarComissoesNegocios(supabase, ano, mes, [atual.slug]) : [];
+  // O Head não vê a comissão do Diretor, nem somada no total.
+  const comissao = (eu.role === "diretor" ? comissoes : semComissaoDoDiretor(comissoes))[0] ?? null;
 
   // Energy: a mesma visão do financeiro em kWh fechados (Sunne) contra a meta de kWh do mês.
   let paceKwh: PaceCalculado | null = null;

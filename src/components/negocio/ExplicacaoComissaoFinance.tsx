@@ -5,7 +5,7 @@ function moeda(v: number) {
 }
 
 /** "Como é calculada a sua comissão" do Vorp Finance. Os percentuais vêm da mesma regra que calcula o pagamento. */
-export default function ExplicacaoComissaoFinance({ completo = false }: { completo?: boolean }) {
+export default function ExplicacaoComissaoFinance({ completo = false, mostrarDiretor = false }: { completo?: boolean; mostrarDiretor?: boolean }) {
   const { margemBase, base, desagio } = FINANCE;
   // Exemplo: desembolso (valor pago ao cliente) de R$ 100.000 e comissão recebida de R$ 10.000.
   const desembolso = 100000;
@@ -35,8 +35,17 @@ export default function ExplicacaoComissaoFinance({ completo = false }: { comple
           <p className="text-[10px] uppercase tracking-widest text-stone-500">2 · Comissão base</p>
           {completo ? (
             <p className="mt-1">
-              Da margem, <strong>25%</strong> é dividido entre o time: <strong>{base.comExecutivo.executivo}% para o executivo</strong>, {base.comExecutivo.lider}% para o líder e{" "}
-              {base.comExecutivo.diretor}% para o diretor. Quando o próprio líder vende, ele fica com {base.liderVendendo.lider}% e o diretor com {base.liderVendendo.diretor}%.
+              {mostrarDiretor ? (
+                <>
+                  Da margem, <strong>25%</strong> é dividido entre o time: <strong>{base.comExecutivo.executivo}% para o executivo</strong>, {base.comExecutivo.lider}% para o líder e{" "}
+                  {base.comExecutivo.diretor}% para o diretor. Quando o próprio líder vende, ele fica com {base.liderVendendo.lider}% e o diretor com {base.liderVendendo.diretor}%.
+                </>
+              ) : (
+                <>
+                  Da margem, <strong>{base.comExecutivo.executivo}% vão para o executivo</strong> e {base.comExecutivo.lider}% para o líder. Quando o próprio líder vende, ele fica com{" "}
+                  {base.liderVendendo.lider}%.
+                </>
+              )}
             </p>
           ) : (
             <p className="mt-1">
@@ -50,9 +59,18 @@ export default function ExplicacaoComissaoFinance({ completo = false }: { comple
           {completo ? (
             <p className="mt-1">
               Tudo o que a comissão recebida <strong>passar dos {margemBase}%</strong> de margem é deságio, e ele paga melhor:{" "}
-              <strong>{desagio.comExecutivo.executivo}% para o executivo</strong>, {desagio.comExecutivo.lider}% para o líder e {desagio.comExecutivo.diretor}% para o diretor (líder
-              vendendo: {desagio.liderVendendo.lider}% para ele e {desagio.liderVendendo.diretor}% para o diretor). Se a comissão ficar <strong>igual ou abaixo</strong> de {margemBase}%,
-              não há deságio.
+              <strong>{desagio.comExecutivo.executivo}% para o executivo</strong>
+              {mostrarDiretor ? (
+                <>
+                  , {desagio.comExecutivo.lider}% para o líder e {desagio.comExecutivo.diretor}% para o diretor (líder vendendo: {desagio.liderVendendo.lider}% para ele e{" "}
+                  {desagio.liderVendendo.diretor}% para o diretor)
+                </>
+              ) : (
+                <>
+                  {" "}e {desagio.comExecutivo.lider}% para o líder (líder vendendo: {desagio.liderVendendo.lider}% para ele)
+                </>
+              )}
+              . Se a comissão ficar <strong>igual ou abaixo</strong> de {margemBase}%, não há deságio.
             </p>
           ) : (
             <p className="mt-1">

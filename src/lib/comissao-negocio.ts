@@ -420,6 +420,8 @@ export type ItemComissao = {
   crmNaVorp?: RegraCrmNaVorp | null;
   /** Valor recebido da venda (a base pode ser menor, como o teto de 3 x MRR da Vorp). */
   recebido: number;
+  /** Finance: o que foi pago ao cliente (a margem e o deságio saem dele). */
+  valorCliente?: number | null;
   mrr: number | null;
   tipoContrato: string | null;
   implantacao: number | null;
@@ -456,7 +458,19 @@ export type ComissaoNegocio = {
   totalPago?: number;
   pessoas: ComissaoPessoa[];
   pagamento: string;
+  diretorId?: string | null;
 };
+
+/**
+ * Ninguém além do próprio Diretor vê a comissão dele (decisão do Diretor, 01/12/2026). Toda tela que mostra comissão a
+ * outra pessoa passa por aqui: sai a linha dele e os totais são refeitos, para o valor não ser deduzido pela soma (pura).
+ */
+export function semComissaoDoDiretor(dados: ComissaoNegocio[]): ComissaoNegocio[] {
+  return dados.map((d) => {
+    const pessoas = d.pessoas.filter((p) => p.id !== d.diretorId);
+    return { ...d, pessoas, totalComissao: pessoas.reduce((s, p) => s + p.total, 0), totalPago: pessoas.reduce((s, p) => s + p.pago, 0) };
+  });
+}
 
 type AjusteRow = { venda_id: string; profile_id: string; papel: string | null; valor: number | null; pago_em: string | null };
 
@@ -544,7 +558,14 @@ export async function buscarComissoesNegocios(supabase: SupabaseClient, ano: num
   // Ajustes do Diretor (valor fixado e/ou pagamento). Sem a tabela (migration 0119 ainda não rodada), segue só o cálculo.
   const ajustesPor = new Map<string, AjusteRow[]>();
   if ((vendas ?? []).length > 0) {
-    const { data: ajustes, error: erroAjuste } = await supabase
+    // Lidos no servidor: pela API cada pessoa só enxerga o próprio ajuste (migration 0127), e o cálculo precisa de todos.
+    let leitor = supabase;
+    try {
+      leitor = createAdminClient();
+    } catch (e) {
+      console.error("buscarComissoesNegocios: sem o cliente de serviço para os ajustes:", e);
+    }
+    const { data: ajustes, error: erroAjuste } = await leitor
       .from("comissao_ajustes")
       .select("venda_id, profile_id, papel, valor, pago_em")
       .in("venda_id", (vendas ?? []).map((v) => v.id as string));
@@ -639,6 +660,7 @@ export async function buscarComissoesNegocios(supabase: SupabaseClient, ano: num
           crm: l.crm,
           crmNaVorp: venda.crm ?? null,
           recebido: Number(v.valor),
+          valorCliente: venda.valorCliente ?? null,
           mrr: venda.mrr ?? null,
           tipoContrato: (v.tipo_contrato as string | null) ?? null,
           implantacao: v.valor_implantacao === null || v.valor_implantacao === undefined ? null : Number(v.valor_implantacao),
@@ -689,6 +711,7 @@ export async function buscarComissoesNegocios(supabase: SupabaseClient, ano: num
       totalPago: pessoas.reduce((s, p) => s + p.pago, 0),
       pessoas,
       pagamento: dataPagamento(inicio),
+      diretorId,
     };
   });
 }

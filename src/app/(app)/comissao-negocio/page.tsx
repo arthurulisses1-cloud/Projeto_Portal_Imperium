@@ -6,7 +6,7 @@ import ExplicacaoComissaoFinance from "@/components/negocio/ExplicacaoComissaoFi
 import { getViewerContext } from "@/lib/preview";
 import { hojeBR } from "@/lib/data-br";
 import { COOKIE_NEGOCIO, NEGOCIO_COR, buscarNegociosVisiveis, negocioEmFoco, nomeEquipe, veConsolidado } from "@/lib/negocios";
-import { buscarComissoesNegocios, MATCH_COMISSAO_10_SEMPRE, percentuais, type ComissaoNegocio, type PapelComissao } from "@/lib/comissao-negocio";
+import { buscarComissoesNegocios, semComissaoDoDiretor, MATCH_COMISSAO_10_SEMPRE, percentuais, type ComissaoNegocio, type PapelComissao } from "@/lib/comissao-negocio";
 import { buscarCarteira, buscarCarteiraGestao, buscarPainelSdr, temRqa, vinculoPreVendas } from "@/lib/sdr-negocio";
 import { ExplicacaoComissaoCloserVorp, ExplicacaoComissaoMatch, ExplicacaoComissaoVorp, CarteiraRecorrencia, PainelComissaoSdr, pctNegocio } from "@/components/negocio/ComissaoSdr";
 import { vinculoCloser } from "@/lib/closer-negocio";
@@ -20,6 +20,7 @@ import { MinhaRecorrencia } from "@/components/negocio/Recorrencia";
 import { buscarItensAReceber, type ItemAReceber } from "@/lib/a-receber-mes";
 import { MinhaParteAReceber } from "@/components/negocio/AReceber";
 import ResumoMesPessoal from "@/components/negocio/ResumoMesPessoal";
+import { contasFinance, origemFinance } from "@/lib/composicao-finance";
 
 export const dynamic = "force-dynamic";
 
@@ -79,10 +80,11 @@ export default async function ComissaoNegocioPage({ searchParams }: { searchPara
       dadosExternos = (await buscarComissoesNegocios(supabase, ano, mes, slugsOutros)).filter((d) => d.pessoas.some((p) => p.id === user.id));
     }
   }
-  const dados = [...dadosProprios, ...dadosExternos];
-
-  // Diretor vê tudo; Head vê o negócio que chefia; os demais só as próprias linhas.
+  // Diretor vê tudo; Head vê o negócio que chefia; os demais só as próprias linhas. Fora o Diretor, ninguém recebe a
+  // comissão dele, nem somada nos totais.
   const ehDiretor = eu.role === "diretor";
+  const todos = [...dadosProprios, ...dadosExternos];
+  const dados = ehDiretor ? todos : semComissaoDoDiretor(todos);
   const headDe = new Set(visiveis.filter((n) => n.cargo === "head" && !ehDiretor).map((n) => n.slug));
   // O Diretor vê só o que ele recebe e de onde vem (não as comissões dos outros).
   const veTudo = (d: ComissaoNegocio) => headDe.has(d.slug);
@@ -317,7 +319,7 @@ export default async function ComissaoNegocioPage({ searchParams }: { searchPara
         Fechamentos até outubro/2026 seguem o modelo antigo: <Link href="/comissao?ano=2026&mes=10" className="text-gold hover:underline">ver outubro</Link>.
       </p>
 
-      {mostraFinance && <ExplicacaoComissaoFinance completo={ehDiretor || headDe.has("vorp-finance")} />}
+      {mostraFinance && <ExplicacaoComissaoFinance completo={ehDiretor || headDe.has("vorp-finance")} mostrarDiretor={ehDiretor} />}
 
       {comRecorrencia.length > 0 && (
         <MinhaRecorrencia
@@ -372,7 +374,7 @@ export default async function ComissaoNegocioPage({ searchParams }: { searchPara
         const pessoas = completo ? d.pessoas : d.pessoas.filter((p) => p.id === user.id);
         if (ehDiretor && pessoas.length === 0) return null; // Diretor: só os negócios de onde vem comissão dele
         const nome = d.equipeNome || d.nome;
-        const externo = dadosExternos.includes(d);
+        const externo = dadosExternos.some((x) => x.slug === d.slug);
         return (
           <section key={d.slug} className="rounded-lg border bg-imperium-surface p-4" style={{ borderColor: `rgb(${cor} / 0.55)` }}>
             <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -395,7 +397,7 @@ export default async function ComissaoNegocioPage({ searchParams }: { searchPara
               <ul className="mt-3 divide-y divide-imperium-line">
                 {pessoas.map((p) => (
                   <li key={p.id} className="py-2">
-                    <details open={d.slug === "vorp-finance" && !completo}>
+                    <details open={d.slug === "vorp-finance" && (!completo || (!ehDiretor && p.id === user.id))}>
                       <summary className="flex cursor-pointer select-none items-center gap-3 text-sm">
                         <span className="min-w-0 flex-1 truncate text-stone-100">{p.nome}</span>
                         <span className="hidden text-xs text-stone-500 sm:inline">
@@ -414,11 +416,12 @@ export default async function ComissaoNegocioPage({ searchParams }: { searchPara
                       {d.slug === "vorp-finance" ? (
                         (() => {
                           // Uma linha por venda: comissão da margem (base), comissão do deságio e total.
-                          const porVenda = new Map<string, { data: string; cliente: string | null; base: number; desagio: number; pagoEm: string | null }>();
+                          const porVenda = new Map<string, { data: string; cliente: string | null; base: number; desagio: number; pagoEm: string | null; itens: typeof p.itens }>();
                           for (const i of p.itens) {
-                            const r = porVenda.get(i.vendaId) ?? { data: i.data, cliente: i.cliente, base: 0, desagio: 0, pagoEm: i.pagoEm ?? null };
+                            const r = porVenda.get(i.vendaId) ?? { data: i.data, cliente: i.cliente, base: 0, desagio: 0, pagoEm: i.pagoEm ?? null, itens: [] };
                             if (i.tipo === "desagio") r.desagio += i.valor;
                             else r.base += i.valor;
+                            r.itens.push(i);
                             porVenda.set(i.vendaId, r);
                           }
                           const linhas = Array.from(porVenda.values()).sort((a, b) => (a.data < b.data ? 1 : -1));
@@ -437,13 +440,24 @@ export default async function ComissaoNegocioPage({ searchParams }: { searchPara
                                 </thead>
                                 <tbody>
                                   {linhas.map((l, idx) => (
-                                    <tr key={idx} className="border-t border-imperium-line/60">
-                                      <td className="py-1.5">
+                                    <tr key={idx} className="border-t border-imperium-line/60 align-top">
+                                      <td className="py-1.5 pr-3">
                                         {l.cliente ?? "—"} <span className="text-stone-600">· {dataCurta(l.data)}</span>
                                         {l.pagoEm && <span className="ml-2 rounded bg-success/15 px-1.5 py-0.5 text-[10px] text-success-bright">pago em {dataCurta(l.pagoEm)}</span>}
+                                        <span className="block text-[11px] text-stone-500">{origemFinance(l.itens[0], moeda)}</span>
                                       </td>
-                                      <td className="py-1.5 text-right">{moeda(l.base)}</td>
-                                      <td className="py-1.5 text-right">{moeda(l.desagio)}</td>
+                                      <td className="py-1.5 pl-2 text-right">
+                                        {moeda(l.base)}
+                                        {contasFinance(l.itens, "base", moeda).map((c) => (
+                                          <span key={c} className="block text-[11px] text-stone-500">{c}</span>
+                                        ))}
+                                      </td>
+                                      <td className="py-1.5 pl-2 text-right">
+                                        {moeda(l.desagio)}
+                                        {contasFinance(l.itens, "desagio", moeda).map((c) => (
+                                          <span key={c} className="block text-[11px] text-stone-500">{c}</span>
+                                        ))}
+                                      </td>
                                       <td className="py-1.5 text-right text-stone-100">{moeda(l.base + l.desagio)}</td>
                                     </tr>
                                   ))}
