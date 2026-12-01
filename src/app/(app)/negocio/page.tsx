@@ -19,6 +19,8 @@ import type { FollowGravado } from "@/lib/integracoes/realizado";
 import { CRM_POR_NEGOCIO } from "@/lib/integracoes/config";
 import { buscarComissoesNegocios } from "@/lib/comissao-negocio";
 import { VISAO_EXECUTIVA } from "@/lib/visao-executiva";
+import { resumirPerdidos, type PerdidosGravados } from "@/lib/perdidos";
+import PerdidosEstudo from "@/components/negocio/PerdidosEstudo";
 import { buscarResumoSunne, type SunneResumo } from "@/lib/sunne";
 import ContasSunne from "@/components/negocio/ContasSunne";
 import { buscarLigacoesSunne, type LigacoesResumo } from "@/lib/api4com";
@@ -194,6 +196,16 @@ export default async function NegocioDashboardPage({
     }
   }
   const comVisoes = integradas.size > 0 && !funilUnico;
+  // Perdidos gravados pela sincronização (nomes de leads: só o servidor lê; o negócio já passou pela visibilidade).
+  let perdidos: PerdidosGravados | null = null;
+  if (funilUnico) {
+    try {
+      const { data } = await createAdminClient().from("integracao_estado").select("valor").eq("chave", `perdidos:${atual.slug}`).maybeSingle();
+      perdidos = (data?.valor as PerdidosGravados | null) ?? null;
+    } catch (e) {
+      console.error("perdidos do funil falharam:", e);
+    }
+  }
   // Filtro de pré-vendas de cada funil (Outbound e Tráfego Pago): o time do canal (Pace) mais quem tem número
   // no mês. Meta da pessoa = meta do canal ÷ tamanho do time do canal.
   const filtroPv: Partial<Record<CanalDoFunil, { opcoes: { id: string; nome: string }[]; escolhido: string | null; divisor: number }>> = {};
@@ -710,6 +722,17 @@ export default async function NegocioDashboardPage({
 
       {/* Energy: contas na plataforma Sunne (todos os canais) até a validação e o desfecho */}
       {atual.slug === "vorp-energy" && sunne && <ContasSunne contas={sunne.contas} consolidado={sunne.consolidado} cor={cor} mesLabel={`${String(mes).padStart(2, "0")}/${ano}`} />}
+
+      {/* Funil próprio no CRM (Energy): estudo dos perdidos, com o motivo do Pipefácil */}
+      {funilUnico && (
+        <PerdidosEstudo
+          resumo={perdidos ? resumirPerdidos(perdidos.leads, mesParam) : null}
+          titulo={funilUnico.titulo}
+          mesLabel={`${String(mes).padStart(2, "0")}/${ano}`}
+          atualizadoEm={perdidos?.atualizado_em ?? null}
+          cor={cor}
+        />
+      )}
 
       {/* Vendas de canais alternativos: fora dos funis ou dos canais da seção recolhida; somam no recebido */}
       {comVisoes && (

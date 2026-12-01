@@ -7,6 +7,7 @@ import { hojeBR } from "@/lib/data-br";
 import { CANAIS_OCASIONAIS, CRM_POR_NEGOCIO, INICIO_HISTORICO, INICIO_REALIZADO, TRESC_POR_NEGOCIO, type ConfigCrm } from "./config";
 import { buscarLigacoesDoDia, contarAlosConexoes, contarPorPessoa, tentativasPorPessoa } from "./tresc";
 import { Pipefacil, type AtividadePipefacil, type DealPipefacil } from "./pipefacil";
+import { montarPerdidos } from "@/lib/perdidos";
 import { calcularFunilUnico, contarPorDia, creditarPessoas, detalharVisoes, etapaBase, montarFollow, rankingPreVendas, vendasGanhas, type DealCrm, type EventoCrm } from "./realizado";
 import { ETAPAS_COM_LISTA } from "./leads-funil";
 import { montarAuditoria } from "./auditoria";
@@ -327,6 +328,20 @@ async function syncCrm(supabase: SupabaseClient, slug: string, negocioId: string
     const h = responsaveis.get(a.dealId) ?? [];
     h.push([a.occurredAt, a.metadata.responsibleUserId]);
     responsaveis.set(a.dealId, h);
+  }
+  // Negócio com funil próprio (Energy): guarda os perdidos com o motivo, que só a API informa (crm_deals não tem a
+  // coluna). Falha aqui não derruba a sincronização.
+  if (!simular && cfg.funilUnico) {
+    try {
+      const etapas = new Map<string, string>();
+      for (const f of await api.funis()) for (const st of f.stages ?? []) etapas.set(st.id, st.name);
+      const leads = montarPerdidos(linhasDeals, eventos, etapas, (id) => (id ? nomesUsuarios[id] ?? null : null));
+      const agora = new Date().toISOString();
+      const { error } = await supabase.from("integracao_estado").upsert({ chave: `perdidos:${slug}`, valor: { atualizado_em: agora, leads }, atualizado_em: agora });
+      if (error) throw new Error(error.message);
+    } catch (e) {
+      console.error(`perdidos (${slug}) falharam:`, e);
+    }
   }
   // Funis por canal: a visão padrão e as visões ("Leads do mês", MQL/não MQL) saem da mesma passada.
   const visoesTime = cfg.funilUnico ? [] : detalharVisoes(linhasDeals, eventos, cfg, inicio, fimExcl);
