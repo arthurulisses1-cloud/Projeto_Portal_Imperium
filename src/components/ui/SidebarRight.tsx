@@ -136,7 +136,6 @@ export default async function SidebarRight({ userId }: { userId: string }) {
   return (
     <aside className="hidden w-72 shrink-0 space-y-6 border-l border-imperium-line bg-imperium-surface p-5 xl:block">
       <div className="text-center">
-        <p className="kicker mb-3">Meu cargo</p>
         {ehDiretor ? (
           // O Diretor aparece com a própria foto (não com a bandeira de um time).
           profile.avatar_url ? (
