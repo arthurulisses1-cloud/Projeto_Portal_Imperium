@@ -6,7 +6,7 @@ import ExplicacaoComissaoFinance from "@/components/negocio/ExplicacaoComissaoFi
 import { getViewerContext } from "@/lib/preview";
 import { hojeBR } from "@/lib/data-br";
 import { COOKIE_NEGOCIO, NEGOCIO_COR, buscarNegociosVisiveis, negocioEmFoco, nomeEquipe, veConsolidado } from "@/lib/negocios";
-import { buscarComissoesNegocios, semComissaoDoDiretor, MATCH_COMISSAO_10_SEMPRE, percentuais, type ComissaoNegocio, type PapelComissao } from "@/lib/comissao-negocio";
+import { buscarComissoesNegocios, soDaPessoa, MATCH_COMISSAO_10_SEMPRE, percentuais, type ComissaoNegocio, type PapelComissao } from "@/lib/comissao-negocio";
 import { buscarCarteira, buscarCarteiraGestao, buscarPainelSdr, temRqa, vinculoPreVendas } from "@/lib/sdr-negocio";
 import { ExplicacaoComissaoCloserVorp, ExplicacaoComissaoMatch, ExplicacaoComissaoVorp, CarteiraRecorrencia, PainelComissaoSdr, pctNegocio } from "@/components/negocio/ComissaoSdr";
 import { vinculoCloser } from "@/lib/closer-negocio";
@@ -80,25 +80,20 @@ export default async function ComissaoNegocioPage({ searchParams }: { searchPara
       dadosExternos = (await buscarComissoesNegocios(supabase, ano, mes, slugsOutros)).filter((d) => d.pessoas.some((p) => p.id === user.id));
     }
   }
-  // Diretor vê tudo; Head vê o negócio que chefia; os demais só as próprias linhas. Fora o Diretor, ninguém recebe a
-  // comissão dele, nem somada nos totais.
+  // Esta tela é a comissão de quem está olhando, líder ou não: as linhas e os totais dos outros nem chegam aqui.
   const ehDiretor = eu.role === "diretor";
-  const todos = [...dadosProprios, ...dadosExternos];
-  const dados = ehDiretor ? todos : semComissaoDoDiretor(todos);
+  const dados = soDaPessoa([...dadosProprios, ...dadosExternos], user.id);
   const headDe = new Set(visiveis.filter((n) => n.cargo === "head" && !ehDiretor).map((n) => n.slug));
-  // O Diretor vê só o que ele recebe e de onde vem (não as comissões dos outros).
-  const veTudo = (d: ComissaoNegocio) => headDe.has(d.slug);
 
   const ant = mes === 1 ? `${ano - 1}-12` : `${ano}-${String(mes - 1).padStart(2, "0")}`;
   const seg = mes === 12 ? `${ano + 1}-01` : `${ano}-${String(mes + 1).padStart(2, "0")}`;
   const sufixo = foco ? `&negocio=${foco.slug}` : "";
-  const totalGeral = dados.filter(veTudo).reduce((s, d) => s + d.totalComissao, 0);
 
   // A explicação do Finance só aparece para quem tem comissão do Finance na tela (ou vê o Finance inteiro).
   // Quem é de outra equipe (ex.: SDR/closer da Acrópole que participou de uma venda do Finance) vê só o valor a receber.
   const doFinance = visiveis.some((n) => n.slug === "vorp-finance");
   const mostraFinance =
-    (ehDiretor || doFinance) && dados.some((d) => d.slug === "vorp-finance" && (veTudo(d) || d.pessoas.some((p) => p.id === user.id)));
+    (ehDiretor || doFinance) && dados.some((d) => d.slug === "vorp-finance" && (headDe.has(d.slug) || d.pessoas.length > 0));
 
   let energiaExecutivoTotal: number | null = null;
 
@@ -195,7 +190,7 @@ export default async function ComissaoNegocioPage({ searchParams }: { searchPara
   if (headMatch && (!foco || foco.slug === "matchsales")) {
     const gestaoPct = percentuais("matchsales", { id: "", valor: 0, canal: "outbound", closerId: "x", closerCargo: "executivo", indicadorId: null })?.head ?? 2;
     const carteiraGestao = await buscarCarteiraGestao(createAdminClient(), headMatch.id, user.id, hoje, pctNegocio("matchsales"), gestaoPct, true);
-    blocoGestaoMatch = <CarteiraRecorrencia carteira={carteiraGestao} titulo="Carteira do time · recorrência" />;
+    blocoGestaoMatch = <CarteiraRecorrencia carteira={carteiraGestao} titulo="Minha carteira · recorrência · Galácticos (gestão)" />;
   }
 
   // Diretor: aviso dos casos do Match que esperam revisão neste mês.
@@ -358,20 +353,12 @@ export default async function ComissaoNegocioPage({ searchParams }: { searchPara
         </div>
       )}
 
-      {energiaDoHead === null && dados.length > 1 && totalGeral > 0 && (
-        <div className="rounded-lg border border-imperium-line bg-imperium-surface p-4">
-          <p className="text-[10px] uppercase tracking-widest text-stone-500">Total de comissões a pagar em {dataBR(dados[0].pagamento)}</p>
-          <p className="mt-1 text-2xl font-semibold text-gold-bright">{moeda(totalGeral)}</p>
-        </div>
-      )}
-
       {dados.map((d) => {
         if (d.slug === "vorp-energy" && blocoEnergia) return null; // o Energy aparece no bloco próprio, acima
         // Executivo/BDR com tabela própria ("o que gera a sua comissão") não repete as linhas aqui.
-        if (blocoSdr && !veTudo(d) && (d.slug === closerVorp?.slug || d.slug === preVendas?.slug)) return null;
+        if (blocoSdr && (d.slug === closerVorp?.slug || d.slug === preVendas?.slug)) return null;
         const cor = NEGOCIO_COR[d.slug] ?? "201 162 74";
-        const completo = veTudo(d);
-        const pessoas = completo ? d.pessoas : d.pessoas.filter((p) => p.id === user.id);
+        const pessoas = d.pessoas;
         if (ehDiretor && pessoas.length === 0) return null; // Diretor: só os negócios de onde vem comissão dele
         const nome = d.equipeNome || d.nome;
         const externo = dadosExternos.some((x) => x.slug === d.slug);
@@ -382,22 +369,17 @@ export default async function ComissaoNegocioPage({ searchParams }: { searchPara
                 {nome}
               </p>
               {externo && <p className="text-xs text-stone-400">Venda de outra equipe · a receber de {nome}</p>}
-              {completo && (
-                <p className="text-sm text-stone-400">
-                  Recebido {moeda(d.recebido)} · comissões <span className="text-stone-100">{moeda(d.totalComissao)}</span>
-                </p>
-              )}
             </div>
 
             {!d.temRegra ? (
               <p className="mt-3 text-sm text-stone-400">As regras de comissão deste negócio ainda não foram definidas.</p>
             ) : pessoas.length === 0 ? (
-              <p className="mt-3 text-sm text-stone-500">{completo ? "Nenhuma venda lançada neste mês." : "Você não tem comissão neste mês."}</p>
+              <p className="mt-3 text-sm text-stone-500">Você não tem comissão neste mês.</p>
             ) : (
               <ul className="mt-3 divide-y divide-imperium-line">
                 {pessoas.map((p) => (
                   <li key={p.id} className="py-2">
-                    <details open={d.slug === "vorp-finance" && (!completo || (!ehDiretor && p.id === user.id))}>
+                    <details open={d.slug === "vorp-finance"}>
                       <summary className="flex cursor-pointer select-none items-center gap-3 text-sm">
                         <span className="min-w-0 flex-1 truncate text-stone-100">{p.nome}</span>
                         <span className="hidden text-xs text-stone-500 sm:inline">

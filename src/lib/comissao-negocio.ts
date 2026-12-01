@@ -462,6 +462,17 @@ export type ComissaoNegocio = {
 };
 
 /**
+ * A tela "Comissão do Mês" é a comissão de quem está olhando: nem líder nem Diretor recebem a linha ou os totais dos
+ * outros (decisão do Diretor, 01/12/2026). Negócio sem nada da pessoa fica com a lista vazia (pura).
+ */
+export function soDaPessoa(dados: ComissaoNegocio[], profileId: string): ComissaoNegocio[] {
+  return dados.map((d) => {
+    const pessoas = d.pessoas.filter((p) => p.id === profileId);
+    return { ...d, recebido: 0, pessoas, totalComissao: pessoas.reduce((s, p) => s + p.total, 0), totalPago: pessoas.reduce((s, p) => s + p.pago, 0) };
+  });
+}
+
+/**
  * Ninguém além do próprio Diretor vê a comissão dele (decisão do Diretor, 01/12/2026). Toda tela que mostra comissão a
  * outra pessoa passa por aqui: sai a linha dele e os totais são refeitos, para o valor não ser deduzido pela soma (pura).
  */
