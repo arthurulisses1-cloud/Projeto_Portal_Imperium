@@ -49,7 +49,8 @@ function Compromisso({ linhas }: { linhas: LinhaCompromissoVista[] }) {
     <Cartao titulo="Compromisso do dia · lançado x realizado" className="h-full">
       <ul className="flex h-full flex-col justify-around gap-1.5">
         {linhas.map((p) => {
-          const kpis = p.kpis.filter((k) => k.meta > 0);
+          // Todos os indicadores do cargo aparecem; o que a pessoa não se comprometeu a fazer fica como "sem meta".
+          const kpis = p.kpis;
           return (
             <li key={p.id} className="flex items-center gap-2.5">
               <Foto nome={p.nome} avatar={p.avatar} tamanho={2.4} />
@@ -59,7 +60,7 @@ function Compromisso({ linhas }: { linhas: LinhaCompromissoVista[] }) {
                   <p className="text-[0.7rem] text-stone-500">Faltou</p>
                 ) : p.automatico && !p.lancou ? (
                   <p className="text-[0.7rem] text-stone-500">Compromisso automático</p>
-                ) : !p.lancou || kpis.length === 0 ? (
+                ) : !p.lancou || !kpis.some((k) => k.meta > 0) ? (
                   <p className="text-[0.7rem] font-semibold text-warning-bright">Não lançou o compromisso</p>
                 ) : (
                   <div className="mt-0.5 flex gap-3">
@@ -67,9 +68,13 @@ function Compromisso({ linhas }: { linhas: LinhaCompromissoVista[] }) {
                       <div key={k.chave} className="min-w-0 flex-1">
                         <div className="flex justify-between gap-1 text-[0.65rem] leading-tight text-stone-400">
                           <span className="truncate">{k.label}</span>
-                          <span className={"shrink-0 tabular-nums " + (k.realizado >= k.meta ? "text-success-bright" : "text-stone-100")}>
-                            {nf.format(k.realizado)}/{nf.format(k.meta)}
-                          </span>
+                          {k.meta > 0 ? (
+                            <span className={"shrink-0 tabular-nums " + (k.realizado >= k.meta ? "text-success-bright" : "text-stone-100")}>
+                              {nf.format(k.realizado)}/{nf.format(k.meta)}
+                            </span>
+                          ) : (
+                            <span className="shrink-0 tabular-nums text-stone-500">{nf.format(k.realizado)} · sem meta</span>
+                          )}
                         </div>
                         <Barra real={k.realizado} meta={k.meta} cor={k.realizado >= k.meta ? "bg-success" : "bg-gold"} />
                       </div>
