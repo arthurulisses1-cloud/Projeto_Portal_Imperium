@@ -213,16 +213,19 @@ export async function lerRedeSunne(): Promise<SunneRede> {
   return { deals, organizacoes: Array.from(nomes, ([id, nome]) => ({ id, nome })), lidoEm: new Date().toISOString() };
 }
 
+export type AssinaturasDaOrg = { qtd: number; kwh: number };
+
 /**
- * Contratos assinados hoje, por organização (vendedor). A listagem não traz a data da assinatura, então: lê só os negócios
+ * Contratos assinados hoje, por organização (vendedor), com os kWh que entraram em validação: o consumo médio de cada negócio com
+ * contrato assinado no dia, contado uma vez por negócio. A listagem não traz a data da assinatura, então: lê só os negócios
  * mexidos hoje (updatedSince), e dos que já estão na validação ou além, lê o detalhe e confere o signedAt dos contratos.
  */
-export async function lerAssinaturasDoDia(hoje: string): Promise<[string, number][]> {
+export async function lerAssinaturasDoDia(hoje: string): Promise<[string, AssinaturasDaOrg][]> {
   const token = process.env.SUNNE_SYS_API_TOKEN;
   if (!token) throw new Error("Sunne não configurada");
   const deals = await listarTudo(token, "deals", "deals", { product: PRODUTO_KWH, updatedSince: `${hoje}T03:00:00.000Z` }, lerDeal);
   const candidatos = deals.filter((d) => alcanceDoNegocio(d) >= 5);
-  const porOrg = new Map<string, number>();
+  const porOrg = new Map<string, AssinaturasDaOrg>();
   for (let i = 0; i < candidatos.length; i += 5) {
     await Promise.all(
       candidatos.slice(i, i + 5).map(async (d) => {
@@ -230,10 +233,13 @@ export async function lerAssinaturasDoDia(hoje: string): Promise<[string, number
           const resposta = await fetch(new URL(`${BASE}/deals/${d.id}`), { headers: { "s-api-key": token }, cache: "no-store", signal: AbortSignal.timeout(15000) });
           if (!resposta.ok) return;
           const corpo = (await resposta.json()) as { contracts?: { status?: string; signedAt?: string | null }[] } | null;
-          const assinouHoje = (corpo?.contracts ?? []).some(
+          const assinadosHoje = (corpo?.contracts ?? []).filter(
             (c) => c.status === "signed" && !!c.signedAt && new Date(c.signedAt).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }) === hoje,
-          );
-          if (assinouHoje) porOrg.set(d.organizationId, (porOrg.get(d.organizationId) ?? 0) + 1);
+          ).length;
+          if (assinadosHoje > 0) {
+            const atual = porOrg.get(d.organizationId) ?? { qtd: 0, kwh: 0 };
+            porOrg.set(d.organizationId, { qtd: atual.qtd + assinadosHoje, kwh: atual.kwh + (d.averageConsumption ?? 0) });
+          }
         } catch {
           // Sem o detalhe desse negócio, ele fica de fora da contagem do dia.
         }
@@ -247,10 +253,10 @@ export async function lerAssinaturasDoDia(hoje: string): Promise<[string, number
  * Contratos assinados em cada um dos `dias` (AAAA-MM-DD, do mais antigo ao mais novo), por organização, numa passada só.
  * Lê os negócios mexidos desde o primeiro dia e confere o signedAt dos contratos de cada um.
  */
-export async function lerAssinaturasDosDias(dias: string[]): Promise<Map<string, Map<string, number>>> {
+export async function lerAssinaturasDosDias(dias: string[]): Promise<Map<string, Map<string, AssinaturasDaOrg>>> {
   const token = process.env.SUNNE_SYS_API_TOKEN;
   if (!token) throw new Error("Sunne não configurada");
-  const resultado = new Map<string, Map<string, number>>(dias.map((d) => [d, new Map<string, number>()]));
+  const resultado = new Map<string, Map<string, AssinaturasDaOrg>>(dias.map((d) => [d, new Map<string, AssinaturasDaOrg>()]));
   if (dias.length === 0) return resultado;
   const deals = await listarTudo(token, "deals", "deals", { product: PRODUTO_KWH, updatedSince: `${dias[0]}T03:00:00.000Z` }, lerDeal);
   const candidatos = deals.filter((d) => alcanceDoNegocio(d) >= 5);
@@ -262,11 +268,17 @@ export async function lerAssinaturasDosDias(dias: string[]): Promise<Map<string,
           const resposta = await fetch(new URL(`${BASE}/deals/${d.id}`), { headers: { "s-api-key": token }, cache: "no-store", signal: AbortSignal.timeout(15000) });
           if (!resposta.ok) { falhas += 1; return; }
           const corpo = (await resposta.json()) as { contracts?: { status?: string; signedAt?: string | null }[] } | null;
+          const kwhJaContado = new Set<string>();
           for (const c of corpo?.contracts ?? []) {
             if (c.status !== "signed" || !c.signedAt) continue;
             const dia = new Date(c.signedAt).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
             const porOrg = resultado.get(dia);
-            if (porOrg) porOrg.set(d.organizationId, (porOrg.get(d.organizationId) ?? 0) + 1);
+            if (!porOrg) continue;
+            const atual = porOrg.get(d.organizationId) ?? { qtd: 0, kwh: 0 };
+            // Os kWh do negócio entram uma vez por dia, mesmo com mais de um contrato assinado no dia.
+            const novoKwh = kwhJaContado.has(dia) ? 0 : d.averageConsumption ?? 0;
+            kwhJaContado.add(dia);
+            porOrg.set(d.organizationId, { qtd: atual.qtd + 1, kwh: atual.kwh + novoKwh });
           }
         } catch {
           falhas += 1;
@@ -279,7 +291,7 @@ export async function lerAssinaturasDosDias(dias: string[]): Promise<Map<string,
   return resultado;
 }
 
-export const assinaturasDoDiaEmCache = unstable_cache(lerAssinaturasDoDia, ["sunne-assinaturas-dia-v1"], { revalidate: CACHE_SUNNE_SEGUNDOS, tags: ["sunne"] });
+export const assinaturasDoDiaEmCache = unstable_cache(lerAssinaturasDoDia, ["sunne-assinaturas-dia-v2"], { revalidate: CACHE_SUNNE_SEGUNDOS, tags: ["sunne"] });
 
 /** Mesma leitura, guardada em cache no servidor por alguns minutos. */
 export const redeSunneEmCache = unstable_cache(lerRedeSunne, ["sunne-rede-v5"], { revalidate: CACHE_SUNNE_SEGUNDOS, tags: ["sunne"] });

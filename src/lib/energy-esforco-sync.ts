@@ -32,8 +32,8 @@ export async function reconciliarEsforcoEnergy(admin: SupabaseClient, hoje: stri
     orgsPor.set(v.profileId, s);
   }
   const diasComKpi = Array.from(new Set(kpis.map((k) => k.data as string))).sort();
-  let assinaturas: Map<string, Map<string, number>> | null = null;
-  if (kpis.some((k) => k.chave === "assinaturas")) {
+  let assinaturas: Map<string, Map<string, { qtd: number; kwh: number }>> | null = null;
+  if (kpis.some((k) => k.chave === "assinaturas" || k.chave === "kwh_gerado")) {
     try {
       assinaturas = await lerAssinaturasDosDias(diasComKpi);
     } catch (e) {
@@ -47,12 +47,12 @@ export async function reconciliarEsforcoEnergy(admin: SupabaseClient, hoje: stri
     if (!orgs) continue; // sem organização casada na Sunne: não há como recontar, mantém o gravado
     const dia = k.data as string;
     let certo: number | null = null;
-    if (k.chave === "assinaturas") {
+    if (k.chave === "assinaturas" || k.chave === "kwh_gerado") {
+      // kWh gerado = kWh assinado no dia (entra em validação); sem a leitura dos contratos, mantém o gravado.
       const porOrg = assinaturas?.get(dia);
-      if (porOrg) certo = Array.from(orgs).reduce((s, o) => s + (porOrg.get(o) ?? 0), 0);
+      if (porOrg) certo = Array.from(orgs).reduce((s, o) => s + (k.chave === "assinaturas" ? porOrg.get(o)?.qtd ?? 0 : porOrg.get(o)?.kwh ?? 0), 0);
     } else {
-      const r = realizadoDoDia(rede.deals, orgs, dia);
-      certo = k.chave === "contas_subidas" ? r.contasSubidas : r.kwh;
+      certo = realizadoDoDia(rede.deals, orgs, dia).contasSubidas;
     }
     if (certo === null || Number(k.realizado) === certo) continue;
     const { error } = await admin.from("compromisso_kpis").update({ realizado: certo }).eq("id", k.id);

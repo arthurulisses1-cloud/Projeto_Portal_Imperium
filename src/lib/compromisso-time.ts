@@ -163,7 +163,7 @@ export async function realizadoAutomaticoHoje(admin: SupabaseClient, negocio: { 
       const real = await buscarCompromissoEnergia(admin, pessoa.id, hoje);
       out.contas_subidas = real.contasSubidas;
       if (real.assinaturas !== null) out.assinaturas = real.assinaturas;
-      out.kwh_gerado = real.kwh;
+      if (real.kwh !== null) out.kwh_gerado = real.kwh;
     }
   } catch (e) {
     console.error("realizadoAutomaticoHoje falhou:", e);
@@ -295,7 +295,7 @@ export async function buscarCompromissosDosTimes(admin: SupabaseClient, hoje: st
               for (const k of kpisPor.get(m.id) ?? []) {
                 if (k.chave === "contas_subidas") k.realizado = real.contasSubidas;
                 if (k.chave === "assinaturas" && real.assinaturas !== null) k.realizado = real.assinaturas;
-                if (k.chave === "kwh_gerado") k.realizado = real.kwh;
+                if (k.chave === "kwh_gerado" && real.kwh !== null) k.realizado = real.kwh;
               }
             } catch (e) {
               console.error("compromisso do Energy ao vivo falhou:", e);

@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import type { LinhaCompromissoVista, QuadroVista, TopVista, UnidadeVista } from "@/lib/gestao-vista";
+import type { LinhaCompromissoVista, QuadroVista, ResumoVista, TopVista, UnidadeVista } from "@/lib/gestao-vista";
+import { NEGOCIO_COR, nomeEquipe } from "@/lib/negocios";
 
 const SEGUNDOS_POR_QUADRO = 30;
 const SEGUNDOS_ATUALIZACAO = 120;
@@ -119,34 +120,32 @@ function Top({ top }: { top: TopVista }) {
 }
 
 function Contas({ contas }: { contas: NonNullable<QuadroVista["contas"]> }) {
+  // As linhas se repartem por toda a altura do cartão, com letra e números grandes (leitura de longe).
+  const colunas = "grid grid-cols-[minmax(0,1fr)_5.5rem_5.5rem_5.5rem] items-center gap-2";
   return (
     <Cartao titulo="Contas subidas no mês · válidas e inválidas" className="h-full">
-      <table className="w-full text-[0.8rem]">
-        <thead>
-          <tr className="text-left text-[0.6rem] uppercase tracking-widest text-stone-500">
-            <th className="pb-1 font-normal">Executivo</th>
-            <th className="pb-1 text-right font-normal">Subidas</th>
-            <th className="pb-1 text-right font-normal">Válidas</th>
-            <th className="pb-1 text-right font-normal">Inválidas</th>
-          </tr>
-        </thead>
-        <tbody>
+      <div className="flex h-full flex-col">
+        <div className={colunas + " pb-1 text-[0.75rem] uppercase tracking-widest text-stone-500"}>
+          <span>Executivo</span>
+          <span className="text-right">Subidas</span>
+          <span className="text-right">Válidas</span>
+          <span className="text-right">Inválidas</span>
+        </div>
+        <ul className="flex min-h-0 flex-1 flex-col">
           {contas.map((c) => (
-            <tr key={c.id} className="border-t border-imperium-line/60">
-              <td className="py-0.5">
-                <span className="flex items-center gap-2">
-                  <Foto nome={c.nome} avatar={c.avatar} tamanho={1.3} />
-                  <span className="truncate text-stone-100">{c.nome}</span>
-                </span>
-              </td>
-              <td className="py-0.5 text-right font-semibold tabular-nums text-stone-100">{c.subidas}</td>
-              <td className="py-0.5 text-right tabular-nums text-success-bright">{c.validas}</td>
-              <td className="py-0.5 text-right tabular-nums text-wine-bright">{c.invalidas}</td>
-            </tr>
+            <li key={c.id} className={colunas + " min-h-0 flex-1 border-t border-imperium-line/60"}>
+              <span className="flex min-w-0 items-center gap-3">
+                <Foto nome={c.nome} avatar={c.avatar} tamanho={2.4} />
+                <span className="truncate text-[1.2rem] font-medium text-stone-100">{c.nome}</span>
+              </span>
+              <span className="text-right text-[1.7rem] font-semibold leading-none tabular-nums text-stone-100">{c.subidas}</span>
+              <span className="text-right text-[1.5rem] leading-none tabular-nums text-success-bright">{c.validas}</span>
+              <span className="text-right text-[1.5rem] leading-none tabular-nums text-wine-bright">{c.invalidas}</span>
+            </li>
           ))}
-        </tbody>
-      </table>
-      <p className="mt-1 text-[0.6rem] text-stone-500">Inválida = conta que não serve (consumo baixo, baixa renda, projeto solar) e foi direto para a perda; válida = subiu na Sunne.</p>
+        </ul>
+        <p className="mt-1 shrink-0 text-[0.7rem] text-stone-500">Inválida = conta que não serve (consumo baixo, baixa renda, projeto solar) e foi direto para a perda; válida = subiu na Sunne.</p>
+      </div>
     </Cartao>
   );
 }
@@ -220,16 +219,127 @@ function Quadro({ q }: { q: QuadroVista }) {
   );
 }
 
-export default function QuadrosVista({ quadros, falhas, hoje, fixo }: { quadros: QuadroVista[]; falhas: string[]; hoje: string; fixo: boolean }) {
+const brlCheio = (v: number) => brl.format(v);
+const kwhFmt = (v: number) => `${nf.format(v)} kWh`;
+
+function BarraMeta({ rotulo, valor, meta, cor, ritmoPct, fmt = brlCheio }: { rotulo: string; valor: number; meta: number; cor: string; ritmoPct: number | null; fmt?: (v: number) => string }) {
+  const p = meta > 0 ? Math.round((valor / meta) * 100) : null;
+  return (
+    <div>
+      <div className="flex items-baseline justify-between gap-2 text-[0.8rem]">
+        <span className="uppercase tracking-widest text-stone-500">{rotulo}</span>
+        <span className="text-stone-300">
+          <span className="text-[1.1rem] font-semibold tabular-nums text-stone-100">{fmt(valor)}</span>
+          {meta > 0 ? ` de ${fmt(meta)} · ${p}%` : " · sem meta"}
+        </span>
+      </div>
+      <div className="relative mt-1 h-3 overflow-hidden rounded-full bg-imperium-raised">
+        <div className="h-full rounded-full" style={{ width: `${Math.min(100, p ?? 0)}%`, backgroundColor: `rgb(${cor})` }} />
+        {ritmoPct !== null && meta > 0 && <div className="absolute top-0 h-full w-0.5 bg-stone-200/80" style={{ left: `${Math.min(100, ritmoPct)}%` }} />}
+      </div>
+    </div>
+  );
+}
+
+function Situacao({ recebido, meta, ritmoPct }: { recebido: number; meta: number; ritmoPct: number | null }) {
+  const falta = Math.max(0, meta - recebido);
+  const esperado = ritmoPct !== null ? (meta * ritmoPct) / 100 : null;
+  const noRitmo = esperado === null ? null : recebido >= esperado;
+  return (
+    <span>
+      {falta === 0 ? "meta batida" : `faltam ${brlCheio(falta)}`}
+      {noRitmo !== null && <span className={noRitmo ? "text-success-bright" : "text-wine-bright"}> · {noRitmo ? "no ritmo" : `${brlCheio((esperado as number) - recebido)} abaixo do ritmo`}</span>}
+    </span>
+  );
+}
+
+/** Última tela: a empresa e cada negócio contra a meta do mês (mesmos números do painel do Mural). */
+function Resumo({ r }: { r: ResumoVista }) {
+  const ativos = r.linhas.filter((l) => l.status === "ativo");
+  const arquivados = r.linhas.filter((l) => l.status === "arquivado" && l.recebido > 0);
+  const metaTotal = ativos.reduce((s, l) => s + l.meta, 0);
+  const recebidoTotal = r.linhas.reduce((s, l) => s + l.recebido + (l.extra?.recebido ?? 0), 0);
+  const pctTotal = metaTotal > 0 ? Math.round((recebidoTotal / metaTotal) * 100) : null;
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
+      <section className="shrink-0 rounded-lg border border-imperium-line bg-imperium-surface p-4">
+        <div className="flex items-end justify-between gap-3">
+          <div>
+            <p className="text-[0.75rem] uppercase tracking-widest text-stone-500">Recebimento da empresa · {r.mesLabel}</p>
+            <p className="mt-1 text-[2.4rem] font-semibold leading-none tabular-nums text-gold-bright">
+              {brlCheio(recebidoTotal)}
+              <span className="ml-3 text-[1.1rem] font-normal text-stone-400">{metaTotal > 0 ? `de ${brlCheio(metaTotal)}` : "(sem forecast)"}</span>
+            </p>
+          </div>
+          {pctTotal !== null && <p className="text-[3rem] font-semibold leading-none text-stone-100">{pctTotal}%</p>}
+        </div>
+        {metaTotal > 0 && (
+          <div className="relative mt-3 h-3.5 overflow-hidden rounded-full bg-imperium-raised">
+            <div className="h-full rounded-full bg-gold" style={{ width: `${Math.min(100, pctTotal ?? 0)}%` }} />
+            {r.ritmoPct !== null && <div className="absolute top-0 h-full w-0.5 bg-stone-200/80" style={{ left: `${Math.min(100, r.ritmoPct)}%` }} />}
+          </div>
+        )}
+        <p className="mt-2 text-[0.8rem] text-stone-400">
+          {metaTotal > 0 && <Situacao recebido={recebidoTotal} meta={metaTotal} ritmoPct={r.ritmoPct} />}
+          {arquivados.length > 0 && <span className="text-stone-500"> · Inclui {arquivados.map((a) => `${nomeEquipe(a)}: ${brlCheio(a.recebido)}`).join(" · ")}</span>}
+        </p>
+      </section>
+      <div className="grid min-h-0 flex-1 grid-cols-2 gap-3">
+        {ativos.map((n) => {
+          const cor = NEGOCIO_COR[n.slug] ?? "201 162 74";
+          const p = n.meta > 0 ? Math.round((n.recebido / n.meta) * 100) : null;
+          return (
+            <section key={n.id} className="flex min-h-0 flex-col justify-between gap-2 overflow-hidden rounded-lg border bg-imperium-surface p-4" style={{ borderColor: `rgb(${cor} / 0.55)` }}>
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  {n.equipe_bandeira && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={n.equipe_bandeira} alt="" className="h-14 w-14 shrink-0 rounded-md object-cover" />
+                  )}
+                  <p className="truncate text-[1.4rem] font-semibold" style={{ color: `rgb(${cor})` }}>
+                    {nomeEquipe(n)}
+                  </p>
+                </div>
+                <p className="text-[2.6rem] font-semibold leading-none text-stone-100">{p === null ? "—" : `${p}%`}</p>
+              </div>
+              <BarraMeta rotulo="Recebido" valor={n.recebido} meta={n.meta} cor={cor} ritmoPct={r.ritmoPct} />
+              {n.mrrMeta > 0 && <BarraMeta rotulo="MRR" valor={n.mrrRealizado} meta={n.mrrMeta} cor={cor} ritmoPct={r.ritmoPct} />}
+              {n.kwhMeta > 0 && <BarraMeta rotulo="kWh no mês" valor={n.kwhRealizado} meta={n.kwhMeta} cor={cor} ritmoPct={r.ritmoPct} fmt={kwhFmt} />}
+              {n.extra && (n.extra.vendas > 0 || n.extra.recebido > 0) && (
+                <p className="text-[0.75rem] text-stone-400">
+                  <span className="uppercase tracking-widest text-stone-500">Extra</span> <span className="font-semibold text-stone-200">{brlCheio(n.extra.recebido)}</span> · {n.extra.vendas} {n.extra.vendas === 1 ? "venda" : "vendas"} do Matri, fora da meta
+                </p>
+              )}
+              <p className="text-[0.75rem] text-stone-500">
+                {n.vendasQtd} {n.vendasQtd === 1 ? "lançamento" : "lançamentos"} no mês
+                {n.meta > 0 && (
+                  <>
+                    {" · "}
+                    <Situacao recebido={n.recebido} meta={n.meta} ritmoPct={r.ritmoPct} />
+                  </>
+                )}
+              </p>
+            </section>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+export default function QuadrosVista({ quadros, resumo, falhas, hoje, fixo }: { quadros: QuadroVista[]; resumo: ResumoVista | null; falhas: string[]; hoje: string; fixo: boolean }) {
   const router = useRouter();
   const [indice, setIndice] = useState(0);
-  const atual = quadros[Math.min(indice, Math.max(0, quadros.length - 1))];
+  // As telas dos negócios e, por último, o resumo contra a meta.
+  const total = quadros.length + (resumo ? 1 : 0);
+  const naResumo = !!resumo && Math.min(indice, Math.max(0, total - 1)) === quadros.length;
+  const atual = naResumo ? undefined : quadros[Math.min(indice, Math.max(0, quadros.length - 1))];
 
   useEffect(() => {
-    if (fixo || quadros.length < 2) return;
-    const t = setInterval(() => setIndice((i) => (i + 1) % quadros.length), SEGUNDOS_POR_QUADRO * 1000);
+    if (fixo || total < 2) return;
+    const t = setInterval(() => setIndice((i) => (i + 1) % total), SEGUNDOS_POR_QUADRO * 1000);
     return () => clearInterval(t);
-  }, [fixo, quadros.length]);
+  }, [fixo, total]);
 
   useEffect(() => {
     const t = setInterval(() => router.refresh(), SEGUNDOS_ATUALIZACAO * 1000);
@@ -243,6 +353,10 @@ export default function QuadrosVista({ quadros, falhas, hoje, fixo }: { quadros:
     if (atual) {
       el.setAttribute("data-negocio", atual.slug);
       el.setAttribute("data-modo", CLARO_POR_PADRAO.includes(atual.slug) ? "claro" : "escuro");
+    } else {
+      // O resumo da empresa usa o visual padrão do portal.
+      el.removeAttribute("data-negocio");
+      el.removeAttribute("data-modo");
     }
     return () => {
       for (const [attr, v] of [["data-negocio", antes.negocio], ["data-modo", antes.modo]] as const) {
@@ -279,26 +393,26 @@ export default function QuadrosVista({ quadros, falhas, hoje, fixo }: { quadros:
           )}
           <div>
             <p className="text-[0.65rem] uppercase tracking-widest text-stone-500">Gestão à vista · {dia}</p>
-            <h1 className="font-display text-[1.7rem] font-semibold leading-tight text-gold-bright">{atual?.nome ?? "Gestão à vista"}</h1>
+            <h1 className="font-display text-[1.7rem] font-semibold leading-tight text-gold-bright">{naResumo ? "Resumo · negócios x meta" : atual?.nome ?? "Gestão à vista"}</h1>
           </div>
         </div>
-        {quadros.length > 1 && (
+        {total > 1 && (
           <nav className="flex gap-1.5">
-            {quadros.map((q, i) => (
+            {[...quadros.map((q) => q.nome), ...(resumo ? ["Resumo"] : [])].map((nome, i) => (
               <button
-                key={q.slug}
+                key={nome}
                 type="button"
                 onClick={() => setIndice(i)}
-                className={"rounded-full border px-3 py-1 text-[0.7rem] " + (i === indice ? "border-gold bg-gold/15 text-gold-bright" : "border-imperium-line text-stone-400 hover:text-stone-200")}
+                className={"rounded-full border px-3 py-1 text-[0.7rem] " + (i === Math.min(indice, total - 1) ? "border-gold bg-gold/15 text-gold-bright" : "border-imperium-line text-stone-400 hover:text-stone-200")}
               >
-                {q.nome}
+                {nome}
               </button>
             ))}
           </nav>
         )}
       </header>
       {falhas.length > 0 && <p className="shrink-0 rounded border border-warning/40 p-2 text-[0.8rem] text-warning-bright">Não consegui ler: {falhas.join(", ")}. Os demais quadros estão atualizados.</p>}
-      {atual ? <Quadro q={atual} /> : <p className="text-stone-500">Nenhum negócio disponível para você.</p>}
+      {naResumo && resumo ? <Resumo r={resumo} /> : atual ? <Quadro q={atual} /> : <p className="text-stone-500">Nenhum negócio disponível para você.</p>}
     </main>
   );
 }

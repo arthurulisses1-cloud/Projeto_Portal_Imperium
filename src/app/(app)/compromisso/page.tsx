@@ -87,11 +87,11 @@ export default async function CompromissoPage() {
       try {
         const [real, linhas] = await Promise.all([buscarCompromissoEnergia(createAdminClient(), meId, hoje), buscarLinhasKpis(supabase, meId, energia.id, hoje)]);
         // Mantém o realizado gravado de hoje em dia com a Sunne (o histórico "Últimos dias" lê daqui).
-        const valores: Record<string, number> = { contas_subidas: real.contasSubidas, assinaturas: real.assinaturas ?? 0, kwh_gerado: real.kwh };
+        const valores: Record<string, number> = { contas_subidas: real.contasSubidas, assinaturas: real.assinaturas ?? 0, kwh_gerado: real.kwh ?? 0 };
         if (viewer.authUserId === meId) {
           await Promise.all(
             linhas
-              .filter((l) => l.data === hoje && l.chave in valores && (l.chave !== "assinaturas" || real.assinaturas !== null))
+              .filter((l) => l.data === hoje && l.chave in valores && (l.chave !== "assinaturas" || real.assinaturas !== null) && (l.chave !== "kwh_gerado" || real.kwh !== null))
               .map((l) => supabase.from("compromisso_kpis").update({ realizado: valores[l.chave] }).eq("profile_id", meId).eq("negocio_id", energia.id).eq("data", hoje).eq("chave", l.chave)),
           );
         }

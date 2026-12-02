@@ -6,6 +6,7 @@ import { buscarPainelEnergia } from "@/lib/energy-time";
 import { buscarPaceNegocios, limitesDoMes } from "@/lib/pace-negocio";
 import { buscarPainelFinance } from "@/lib/finance-time";
 import { buscarPainelHead } from "@/lib/head-negocio";
+import { buscarPainelNegocios, type LinhaPainelNegocio } from "@/lib/negocio-painel";
 import { CRM_POR_NEGOCIO } from "@/lib/integracoes/config";
 import type { PerdidosGravados } from "@/lib/perdidos";
 
@@ -52,6 +53,18 @@ export function somarKpis(linhas: Pick<LinhaCompromissoVista, "lancou" | "kpis">
     }
   }
   return Array.from(por.values());
+}
+
+/** Última tela: cada negócio contra a meta do mês, como o painel do Mural. */
+export type ResumoVista = { mesLabel: string; ritmoPct: number | null; linhas: LinhaPainelNegocio[] };
+
+const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+
+export async function buscarResumoVista(admin: SupabaseClient, ctx: { ano: number; mes: number; hoje: string }): Promise<ResumoVista> {
+  const linhas = await buscarPainelNegocios(admin, ctx.ano, ctx.mes);
+  // Ritmo: % do mês já transcorrido (a barra mostra onde deveria estar hoje).
+  const ritmoPct = Math.round((Number(ctx.hoje.slice(8, 10)) / new Date(ctx.ano, ctx.mes, 0).getDate()) * 100);
+  return { mesLabel: `${MESES[ctx.mes - 1]} de ${ctx.ano}`, ritmoPct, linhas };
 }
 
 export const NEGOCIOS_DA_VISTA = ["vorp-energy", "vorp-finance", "matchsales", "vorp"] as const;

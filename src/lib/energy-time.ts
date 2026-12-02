@@ -296,24 +296,27 @@ export const KPIS_ENERGIA = [
   { chave: "kwh_gerado", label: "kWh gerado" },
 ] as const;
 
-export type RealizadoDoDia = { contasSubidas: number; kwh: number };
+export type RealizadoDoDia = { contasSubidas: number; kwhFechados: number };
 
 const diaBR = (iso: string | null) => (iso && Number.isFinite(Date.parse(iso)) ? new Date(iso).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }) : null);
 
-/** Contas subidas e kWh das contas ganhas hoje (pura). `orgIds` = organizações do vendedor. */
+/** Contas subidas e kWh das contas ganhas (fechadas) hoje (pura). `orgIds` = organizações do vendedor. O "kWh gerado" do compromisso é o assinado, que vem dos contratos. */
 export function realizadoDoDia(deals: SunneDeal[], orgIds: ReadonlySet<string>, hoje: string): RealizadoDoDia {
-  const r: RealizadoDoDia = { contasSubidas: 0, kwh: 0 };
+  const r: RealizadoDoDia = { contasSubidas: 0, kwhFechados: 0 };
   for (const d of deals) {
     if (!doVendedor(d, orgIds)) continue;
     if (diaBR(d.createdAt) === hoje) r.contasSubidas++;
-    if (d.isClosed && !d.isLost && diaBR(d.closedAt) === hoje) r.kwh += d.averageConsumption ?? 0;
+    if (d.isClosed && !d.isLost && diaBR(d.closedAt) === hoje) r.kwhFechados += d.averageConsumption ?? 0;
   }
   return r;
 }
 
-export type CompromissoEnergiaDia = RealizadoDoDia & {
+export type CompromissoEnergiaDia = {
+  contasSubidas: number;
   /** null = a leitura dos contratos da Sunne falhou; não mostra zero no lugar. */
   assinaturas: number | null;
+  /** kWh gerado = kWh assinado no dia: o consumo médio dos negócios que tiveram contrato assinado hoje, ou seja, que entram em validação. null = leitura falhou. */
+  kwh: number | null;
 };
 
 /** Realizado de hoje de um vendedor do Energy: contas subidas, assinaturas e kWh gerado, direto da Sunne. */
@@ -324,11 +327,13 @@ export async function buscarCompromissoEnergia(supabase: SupabaseClient, profile
   for (const [orgId, v] of Array.from(vendedores)) if (v.profileId === profileId) orgs.add(orgId);
   const base = realizadoDoDia(rede.deals, orgs, hoje);
   let assinaturas: number | null = null;
+  let kwh: number | null = null;
   try {
     const porOrg = new Map(await assinaturasDoDiaEmCache(hoje));
-    assinaturas = Array.from(orgs).reduce((s, o) => s + (porOrg.get(o) ?? 0), 0);
+    assinaturas = Array.from(orgs).reduce((s, o) => s + (porOrg.get(o)?.qtd ?? 0), 0);
+    kwh = Array.from(orgs).reduce((s, o) => s + (porOrg.get(o)?.kwh ?? 0), 0);
   } catch (e) {
     console.error("assinaturas do dia indisponíveis:", e);
   }
-  return { ...base, assinaturas };
+  return { contasSubidas: base.contasSubidas, assinaturas, kwh };
 }

@@ -104,6 +104,6 @@ describe("realizadoDoDia", () => {
     deal("5", { organizationId: "org-b", createdAt: "2026-11-18T14:00:00Z" }), // de outro vendedor
   ];
   it("conta as contas subidas e os kWh ganhos hoje, no horário do Brasil", () => {
-    expect(realizadoDoDia(deals, new Set(["org-a"]), hoje)).toEqual({ contasSubidas: 1, kwh: 400 });
+    expect(realizadoDoDia(deals, new Set(["org-a"]), hoje)).toEqual({ contasSubidas: 1, kwhFechados: 400 });
   });
 });

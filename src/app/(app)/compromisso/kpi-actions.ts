@@ -19,7 +19,7 @@ export async function salvarCompromissoEnergia(formData: FormData) {
   if (!vinc) throw new Error("Você não é do Maximus Energy.");
   const hoje = hojeBR();
   const real = await buscarCompromissoEnergia(createAdminClient(), user.id, hoje);
-  const realizado: Record<string, number> = { contas_subidas: real.contasSubidas, assinaturas: real.assinaturas ?? 0, kwh_gerado: real.kwh };
+  const realizado: Record<string, number> = { contas_subidas: real.contasSubidas, assinaturas: real.assinaturas ?? 0, kwh_gerado: real.kwh ?? 0 };
   const num = (v: FormDataEntryValue | null) => Math.max(0, Number(String(v ?? "0").replace(",", ".")) || 0);
   const linhas = KPIS_ENERGIA.map((k) => ({
     profile_id: user.id,
