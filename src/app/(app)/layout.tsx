@@ -93,6 +93,7 @@ const NAV_ITEMS: NavConfigEntry[] = [
       { href: "/compromissos", label: "Compromissos", roles: ["diretor", "lider", "analista"] },
       { href: "/metas", label: "Metas Mensais", roles: ["diretor", "analista"] },
       { href: "/tv", label: "Painel TV (gestão à vista)", roles: ["diretor", "analista"] },
+      { href: "/tv/negocios", label: "Gestão à vista dos negócios", roles: ["diretor", "analista"] },
       { href: "/tv/config", label: "Configurar ordem do Painel TV", roles: ["diretor"] },
     ],
   },

@@ -114,10 +114,20 @@ export function producaoEnergia(deals: SunneDeal[], ano: number, mes: number, or
   return p;
 }
 
+/** kWh (consumo médio) das contas que o vendedor subiu no mês e que chegaram ao contrato assinado (validação ou além), mesmo as perdidas depois (pura). */
+export function kwhAssinados(deals: SunneDeal[], ano: number, mes: number, orgIds: ReadonlySet<string> | null): number {
+  const periodo = `${ano}-${String(mes).padStart(2, "0")}`;
+  return deals
+    .filter((d) => doVendedor(d, orgIds) && mesLocal(d.createdAt) === periodo && alcanceDoNegocio(d) >= 5)
+    .reduce((s, d) => s + (d.averageConsumption ?? 0), 0);
+}
+
 export type PessoaEnergia = {
   id: string;
   nome: string;
   cargo: string;
+  /** kWh das contas com contrato assinado no mês (Gestão à vista). */
+  kwhAssinados: number;
   funil: FunilEnergia;
   producao: ProducaoEnergia;
   kwh: PaceCalculado;
@@ -165,6 +175,7 @@ export async function buscarPainelEnergia(supabase: SupabaseClient, ctx: { ano: 
       id: p.id,
       nome: p.full_name,
       cargo,
+      kwhAssinados: kwhAssinados(rede.deals, ano, mes, orgs),
       funil: funilEnergia(rede.deals, ano, mes, orgs),
       producao,
       kwh: calcularPace({ meta: metaKwh / n, recebido: producao.kwh, ...base }),
