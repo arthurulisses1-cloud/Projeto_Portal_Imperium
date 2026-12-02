@@ -6,6 +6,8 @@ import { buscarPainelEnergia } from "@/lib/energy-time";
 import { buscarPaceNegocios, limitesDoMes } from "@/lib/pace-negocio";
 import { buscarPainelFinance } from "@/lib/finance-time";
 import { buscarPainelHead } from "@/lib/head-negocio";
+import { CRM_POR_NEGOCIO } from "@/lib/integracoes/config";
+import type { PerdidosGravados } from "@/lib/perdidos";
 
 export type UnidadeVista = "num" | "reais" | "kwh";
 
@@ -72,7 +74,29 @@ export function perfilDoNomeCrm(nomeCrm: string, perfis: { id: string; nome: str
     const t = semAcento(p.nome).split(" ").filter(Boolean);
     return t.includes(primeiro) && (tokens.length === 1 || t.includes(ultimo));
   });
-  return candidatos.length === 1 ? candidatos[0] : null;
+  if (candidatos.length === 1) return candidatos[0];
+  if (candidatos.length > 1) return null;
+  // O nome do CRM pode ser mais completo que o do perfil ("Silvio de Azevedo Rocha Filho" x "Silvio de Azevedo").
+  const contidos = perfis.filter((p) => {
+    const t = semAcento(p.nome).split(" ").filter(Boolean);
+    return t.length >= 2 && t.every((x) => tokens.includes(x));
+  });
+  return contidos.length === 1 ? contidos[0] : null;
+}
+
+/**
+ * Contas inválidas do Energy: leads perdidos no mês por um dos motivos de conta inviável (consumo baixo, baixa renda, projeto
+ * solar…), que o time manda direto para a perda em vez de subir a conta. Contadas por perfil do responsável (pura).
+ */
+export function invalidasPorPerfil(leads: { motivo: string | null; responsavel: string | null; perdidoEm: string }[], mes: string, motivos: readonly string[], perfis: { id: string; nome: string }[]): Map<string, number> {
+  const inviaveis = new Set(motivos.map(semAcento));
+  const out = new Map<string, number>();
+  for (const l of leads) {
+    if (!l.perdidoEm.startsWith(mes) || !l.motivo || !inviaveis.has(semAcento(l.motivo)) || !l.responsavel) continue;
+    const p = perfilDoNomeCrm(l.responsavel, perfis);
+    if (p) out.set(p.id, (out.get(p.id) ?? 0) + 1);
+  }
+  return out;
 }
 
 /** Maiores valores primeiro, sem zeros, limitado a `n` (pura). */
@@ -116,8 +140,18 @@ export async function buscarQuadroVista(admin: SupabaseClient, slug: string, ctx
 
   if (slug === "vorp-energy") {
     const painel = await buscarPainelEnergia(admin, ctx, { incluirHead: true });
+    // Válidas = contas que subiram na Sunne. Inválidas = as que o time viu que não serviam e mandou direto para a perda no
+    // Pipefácil (motivos de conta inviável); somadas, são as contas subidas.
+    const { data: perdidos } = await admin.from("integracao_estado").select("valor").eq("chave", "perdidos:vorp-energy").maybeSingle();
+    const mesChave = `${ctx.ano}-${String(ctx.mes).padStart(2, "0")}`;
+    const motivos = CRM_POR_NEGOCIO["vorp-energy"]?.funilUnico?.contaPorPerda?.motivos ?? [];
+    const invalidas = invalidasPorPerfil(((perdidos?.valor as PerdidosGravados | null)?.leads ?? []), mesChave, motivos, todosPerfis);
     quadro.contas = painel.pessoas
-      .map((p) => ({ id: p.id, nome: p.nome, avatar: avatar(p.id), subidas: p.funil.subidas, validas: p.funil.subidas - p.funil.perdidas, invalidas: p.funil.perdidas }))
+      .map((p) => {
+        const validas = p.funil.subidas;
+        const inval = invalidas.get(p.id) ?? 0;
+        return { id: p.id, nome: p.nome, avatar: avatar(p.id), subidas: validas + inval, validas, invalidas: inval };
+      })
       .sort((a, b) => b.subidas - a.subidas || a.nome.localeCompare(b.nome, "pt-BR"));
     quadro.tops = [
       { titulo: "Top kWh assinados no mês", unidade: "kwh", itens: topN(painel.pessoas.map((p) => ({ nome: p.nome, avatar: avatar(p.id), valor: p.kwhAssinados }))) },

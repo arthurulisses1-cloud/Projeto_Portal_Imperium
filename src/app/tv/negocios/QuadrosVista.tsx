@@ -146,7 +146,7 @@ function Contas({ contas }: { contas: NonNullable<QuadroVista["contas"]> }) {
           ))}
         </tbody>
       </table>
-      <p className="mt-1 text-[0.6rem] text-stone-500">Inválida = conta subida que foi perdida; válida = em andamento ou ganha.</p>
+      <p className="mt-1 text-[0.6rem] text-stone-500">Inválida = conta que não serve (consumo baixo, baixa renda, projeto solar) e foi direto para a perda; válida = subiu na Sunne.</p>
     </Cartao>
   );
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { perfilDoNomeCrm, somarKpis, topN } from "@/lib/gestao-vista";
+import { invalidasPorPerfil, perfilDoNomeCrm, somarKpis, topN } from "@/lib/gestao-vista";
 
 const perfis = [
   { id: "1", nome: "Fernando César Félix Honorato" },
@@ -16,6 +16,19 @@ describe("gestão à vista", () => {
     expect(perfilDoNomeCrm("Vinícius Anastácio Ferreira", perfis)?.id).toBe("2");
     expect(perfilDoNomeCrm("Leonardo", perfis)).toBeNull(); // ambíguo
     expect(perfilDoNomeCrm("Ninguém Conhecido", perfis)).toBeNull();
+    expect(perfilDoNomeCrm("Arthur Ulisses Junior", perfis)?.id).toBe("5"); // nome do CRM mais completo
+    expect(invalidasPorPerfil(
+      [
+        { motivo: "Baixa renda", responsavel: "Arthur Ulisses", perdidoEm: "2026-12-01" },
+        { motivo: "Consumo baixo", responsavel: "Arthur Ulisses Junior", perdidoEm: "2026-12-02" },
+        { motivo: "Fora do perfil", responsavel: "Arthur Ulisses", perdidoEm: "2026-12-02" },
+        { motivo: "Baixa renda", responsavel: "Arthur Ulisses", perdidoEm: "2026-11-30" },
+        { motivo: "Baixa renda", responsavel: null, perdidoEm: "2026-12-02" },
+      ],
+      "2026-12",
+      ["Consumo baixo", "Baixa Renda"],
+      perfis,
+    ).get("5")).toBe(2);
   });
 
   it("top: maiores primeiro, sem zeros, limitado", () => {
