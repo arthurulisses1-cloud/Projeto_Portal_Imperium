@@ -133,15 +133,15 @@ function Contas({ contas }: { contas: NonNullable<QuadroVista["contas"]> }) {
         <tbody>
           {contas.map((c) => (
             <tr key={c.id} className="border-t border-imperium-line/60">
-              <td className="py-1">
+              <td className="py-0.5">
                 <span className="flex items-center gap-2">
-                  <Foto nome={c.nome} avatar={c.avatar} tamanho={1.5} />
+                  <Foto nome={c.nome} avatar={c.avatar} tamanho={1.3} />
                   <span className="truncate text-stone-100">{c.nome}</span>
                 </span>
               </td>
-              <td className="py-1 text-right font-semibold tabular-nums text-stone-100">{c.subidas}</td>
-              <td className="py-1 text-right tabular-nums text-success-bright">{c.validas}</td>
-              <td className="py-1 text-right tabular-nums text-wine-bright">{c.invalidas}</td>
+              <td className="py-0.5 text-right font-semibold tabular-nums text-stone-100">{c.subidas}</td>
+              <td className="py-0.5 text-right tabular-nums text-success-bright">{c.validas}</td>
+              <td className="py-0.5 text-right tabular-nums text-wine-bright">{c.invalidas}</td>
             </tr>
           ))}
         </tbody>
@@ -209,7 +209,7 @@ function Quadro({ q }: { q: QuadroVista }) {
         <Compromisso linhas={q.compromisso} />
       </div>
       <div className="col-span-7 flex min-h-0 flex-col gap-3">
-        {principal && <div className={"min-h-0 " + (q.producao ? "flex-[0_0_auto] h-[9rem]" : "flex-[1.25]")}>{principal}</div>}
+        {principal && <div className={"min-h-0 " + (q.producao ? "flex-[0_0_auto] h-[9rem]" : q.contas ? "flex-[1.7]" : "flex-[1.25]")}>{principal}</div>}
         <div className={`grid min-h-0 flex-1 gap-3 ${colunasTops}`}>
           {q.tops.map((t) => (
             <Top key={t.titulo} top={t} />
@@ -257,7 +257,7 @@ export default function QuadrosVista({ quadros, falhas, hoje, fixo }: { quadros:
     const el = document.documentElement;
     const anterior = el.style.fontSize;
     const ajustar = () => {
-      el.style.fontSize = `${Math.max(12, Math.min(32, window.innerWidth / 84))}px`;
+      el.style.fontSize = `${Math.max(10, Math.min(32, window.innerWidth / 84, window.innerHeight / 46))}px`;
     };
     ajustar();
     window.addEventListener("resize", ajustar);
