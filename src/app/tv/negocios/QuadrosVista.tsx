@@ -6,20 +6,22 @@ import type { LinhaCompromissoVista, QuadroVista, TopVista, UnidadeVista } from 
 
 const SEGUNDOS_POR_QUADRO = 30;
 const SEGUNDOS_ATUALIZACAO = 120;
+/** Finance e Galácticos abrem na versão clara, como no resto do portal; os demais na escura. */
+const CLARO_POR_PADRAO = ["vorp-finance", "matchsales"];
 
 const nf = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 });
 const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
 const formatar = (v: number, u: UnidadeVista) => (u === "reais" ? brl.format(v) : u === "kwh" ? `${nf.format(v)} kWh` : nf.format(v));
 const pct = (real: number, meta: number) => (meta > 0 ? Math.min(100, Math.round((real / meta) * 100)) : 0);
 
-function Foto({ nome, avatar, tamanho = 40 }: { nome: string; avatar: string | null; tamanho?: number }) {
-  const estilo = { width: tamanho, height: tamanho };
+function Foto({ nome, avatar, tamanho = 2 }: { nome: string; avatar: string | null; tamanho?: number }) {
+  const estilo = { width: `${tamanho}rem`, height: `${tamanho}rem` };
   if (avatar) {
     // eslint-disable-next-line @next/next/no-img-element
-    return <img src={avatar} alt={nome} style={estilo} className="shrink-0 rounded-full border border-gold/40 object-cover" />;
+    return <img src={avatar} alt={nome} style={estilo} className="shrink-0 rounded-full border border-gold/50 object-cover" />;
   }
   return (
-    <span style={estilo} className="flex shrink-0 items-center justify-center rounded-full border border-imperium-line bg-imperium-raised text-sm font-semibold text-stone-300">
+    <span style={estilo} className="flex shrink-0 items-center justify-center rounded-full border border-imperium-line bg-imperium-raised text-xs font-semibold text-stone-300">
       {nome.trim().charAt(0).toUpperCase()}
     </span>
   );
@@ -27,56 +29,57 @@ function Foto({ nome, avatar, tamanho = 40 }: { nome: string; avatar: string | n
 
 function Barra({ real, meta, cor = "bg-gold" }: { real: number; meta: number; cor?: string }) {
   return (
-    <div className="h-2 w-full overflow-hidden rounded-full bg-imperium-raised">
+    <div className="h-1.5 w-full overflow-hidden rounded-full bg-imperium-raised">
       <div className={`h-full rounded-full ${cor}`} style={{ width: `${pct(real, meta)}%` }} />
     </div>
   );
 }
 
-function Cartao({ titulo, children }: { titulo: string; children: React.ReactNode }) {
+function Cartao({ titulo, children, className = "" }: { titulo: string; children: React.ReactNode; className?: string }) {
   return (
-    <section className="rounded-lg border border-imperium-line bg-imperium-surface p-4">
-      <h2 className="mb-3 text-xs font-semibold uppercase tracking-widest text-gold">{titulo}</h2>
-      {children}
+    <section className={`flex min-h-0 flex-col rounded-lg border border-imperium-line bg-imperium-surface p-3 ${className}`}>
+      <h2 className="mb-2 shrink-0 text-[0.7rem] font-semibold uppercase tracking-widest text-gold">{titulo}</h2>
+      <div className="min-h-0 flex-1 overflow-hidden">{children}</div>
     </section>
   );
 }
 
 function Compromisso({ linhas }: { linhas: LinhaCompromissoVista[] }) {
   return (
-    <Cartao titulo="Compromisso do dia · lançado x realizado">
-      <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {linhas.map((p) => (
-          <li key={p.id} className="flex items-start gap-3">
-            <Foto nome={p.nome} avatar={p.avatar} tamanho={48} />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium text-stone-100">{p.nome}</p>
-              {p.faltou && !p.lancou ? (
-                <p className="text-xs text-stone-500">Faltou</p>
-              ) : p.automatico && !p.lancou ? (
-                <p className="text-xs text-stone-500">Compromisso automático</p>
-              ) : !p.lancou ? (
-                <p className="text-xs font-medium text-amber-400">Não lançou o compromisso</p>
-              ) : (
-                <div className="mt-1 space-y-1.5">
-                  {p.kpis
-                    .filter((k) => k.meta > 0)
-                    .map((k) => (
-                      <div key={k.chave}>
-                        <div className="flex justify-between text-xs text-stone-400">
-                          <span>{k.label}</span>
-                          <span className={k.realizado >= k.meta ? "text-success-bright" : "text-stone-200"}>
-                            {nf.format(k.realizado)} / {nf.format(k.meta)}
+    <Cartao titulo="Compromisso do dia · lançado x realizado" className="h-full">
+      <ul className="flex h-full flex-col justify-around gap-1.5">
+        {linhas.map((p) => {
+          const kpis = p.kpis.filter((k) => k.meta > 0);
+          return (
+            <li key={p.id} className="flex items-center gap-2.5">
+              <Foto nome={p.nome} avatar={p.avatar} tamanho={2.4} />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[0.85rem] font-medium leading-tight text-stone-100">{p.nome}</p>
+                {p.faltou && !p.lancou ? (
+                  <p className="text-[0.7rem] text-stone-500">Faltou</p>
+                ) : p.automatico && !p.lancou ? (
+                  <p className="text-[0.7rem] text-stone-500">Compromisso automático</p>
+                ) : !p.lancou || kpis.length === 0 ? (
+                  <p className="text-[0.7rem] font-semibold text-warning-bright">Não lançou o compromisso</p>
+                ) : (
+                  <div className="mt-0.5 flex gap-3">
+                    {kpis.map((k) => (
+                      <div key={k.chave} className="min-w-0 flex-1">
+                        <div className="flex justify-between gap-1 text-[0.65rem] leading-tight text-stone-400">
+                          <span className="truncate">{k.label}</span>
+                          <span className={"shrink-0 tabular-nums " + (k.realizado >= k.meta ? "text-success-bright" : "text-stone-100")}>
+                            {nf.format(k.realizado)}/{nf.format(k.meta)}
                           </span>
                         </div>
                         <Barra real={k.realizado} meta={k.meta} cor={k.realizado >= k.meta ? "bg-success" : "bg-gold"} />
                       </div>
                     ))}
-                </div>
-              )}
-            </div>
-          </li>
-        ))}
+                  </div>
+                )}
+              </div>
+            </li>
+          );
+        })}
         {linhas.length === 0 && <li className="text-sm text-stone-500">Ninguém do time com compromisso diário.</li>}
       </ul>
     </Cartao>
@@ -86,17 +89,17 @@ function Compromisso({ linhas }: { linhas: LinhaCompromissoVista[] }) {
 function Top({ top }: { top: TopVista }) {
   const maior = top.itens[0]?.valor ?? 0;
   return (
-    <Cartao titulo={top.titulo}>
+    <Cartao titulo={top.titulo} className="h-full">
       {top.itens.length === 0 ? (
-        <p className="text-sm text-stone-500">Ainda sem resultado no mês.</p>
+        <p className="text-[0.8rem] text-stone-500">Ainda sem resultado no mês.</p>
       ) : (
-        <ol className="space-y-2.5">
+        <ol className="flex h-full flex-col justify-around gap-1">
           {top.itens.map((i, idx) => (
-            <li key={i.nome} className="flex items-center gap-3">
-              <span className="w-5 text-center text-sm font-semibold text-gold">{idx + 1}</span>
-              <Foto nome={i.nome} avatar={i.avatar} tamanho={36} />
+            <li key={i.nome} className="flex items-center gap-2">
+              <span className="w-4 text-center text-[0.8rem] font-semibold text-gold">{idx + 1}</span>
+              <Foto nome={i.nome} avatar={i.avatar} tamanho={1.8} />
               <div className="min-w-0 flex-1">
-                <div className="flex justify-between gap-2 text-sm">
+                <div className="flex justify-between gap-2 text-[0.8rem] leading-tight">
                   <span className="truncate text-stone-100">{i.nome}</span>
                   <span className="shrink-0 font-semibold tabular-nums text-stone-100">{formatar(i.valor, top.unidade)}</span>
                 </div>
@@ -112,77 +115,76 @@ function Top({ top }: { top: TopVista }) {
 
 function Contas({ contas }: { contas: NonNullable<QuadroVista["contas"]> }) {
   return (
-    <Cartao titulo="Contas subidas no mês · válidas e inválidas">
-      <table className="w-full text-sm">
+    <Cartao titulo="Contas subidas no mês · válidas e inválidas" className="h-full">
+      <table className="w-full text-[0.8rem]">
         <thead>
-          <tr className="text-left text-[10px] uppercase tracking-widest text-stone-500">
-            <th className="pb-2 font-normal">Executivo</th>
-            <th className="pb-2 text-right font-normal">Subidas</th>
-            <th className="pb-2 text-right font-normal">Válidas</th>
-            <th className="pb-2 text-right font-normal">Inválidas</th>
+          <tr className="text-left text-[0.6rem] uppercase tracking-widest text-stone-500">
+            <th className="pb-1 font-normal">Executivo</th>
+            <th className="pb-1 text-right font-normal">Subidas</th>
+            <th className="pb-1 text-right font-normal">Válidas</th>
+            <th className="pb-1 text-right font-normal">Inválidas</th>
           </tr>
         </thead>
         <tbody>
           {contas.map((c) => (
             <tr key={c.id} className="border-t border-imperium-line/60">
-              <td className="py-1.5">
+              <td className="py-1">
                 <span className="flex items-center gap-2">
-                  <Foto nome={c.nome} avatar={c.avatar} tamanho={28} />
+                  <Foto nome={c.nome} avatar={c.avatar} tamanho={1.5} />
                   <span className="truncate text-stone-100">{c.nome}</span>
                 </span>
               </td>
-              <td className="py-1.5 text-right tabular-nums text-stone-100">{c.subidas}</td>
-              <td className="py-1.5 text-right tabular-nums text-success-bright">{c.validas}</td>
-              <td className="py-1.5 text-right tabular-nums text-wine-bright">{c.invalidas}</td>
+              <td className="py-1 text-right font-semibold tabular-nums text-stone-100">{c.subidas}</td>
+              <td className="py-1 text-right tabular-nums text-success-bright">{c.validas}</td>
+              <td className="py-1 text-right tabular-nums text-wine-bright">{c.invalidas}</td>
             </tr>
           ))}
         </tbody>
       </table>
-      <p className="mt-2 text-[11px] text-stone-500">Inválida = conta subida que foi perdida; válida = a que segue em andamento ou foi ganha.</p>
+      <p className="mt-1 text-[0.6rem] text-stone-500">Inválida = conta subida que foi perdida; válida = em andamento ou ganha.</p>
     </Cartao>
   );
 }
 
 function Producao({ p }: { p: NonNullable<QuadroVista["producao"]> }) {
   return (
-    <Cartao titulo={p.rotulo}>
-      <p className="text-3xl font-semibold tabular-nums text-stone-100">
-        {brl.format(p.realizado)} <span className="text-lg font-normal text-stone-500">de {brl.format(p.meta)}</span>
-      </p>
-      <div className="mt-3">
-        <Barra real={p.realizado} meta={p.meta} />
+    <Cartao titulo={p.rotulo} className="h-full">
+      <div className="flex h-full flex-col justify-center">
+        <p className="text-[2rem] font-semibold leading-none tabular-nums text-stone-100">
+          {brl.format(p.realizado)} <span className="text-[1rem] font-normal text-stone-500">de {brl.format(p.meta)}</span>
+        </p>
+        <div className="mt-2">
+          <Barra real={p.realizado} meta={p.meta} />
+        </div>
+        <p className="mt-1 text-[0.7rem] text-stone-500">{pct(p.realizado, p.meta)}% da meta</p>
       </div>
-      <p className="mt-1 text-xs text-stone-500">{pct(p.realizado, p.meta)}% da meta</p>
     </Cartao>
   );
 }
 
 function PorCabeca({ pessoas }: { pessoas: NonNullable<QuadroVista["porCabeca"]> }) {
+  const cel = (rotulo: string, v: { meta: number; realizado: number }) => (
+    <div className="min-w-0 flex-1">
+      <div className="flex justify-between gap-1 text-[0.65rem] leading-tight text-stone-400">
+        <span>{rotulo}</span>
+        <span className="tabular-nums text-stone-100">
+          {brl.format(v.realizado)}/{brl.format(v.meta)}
+        </span>
+      </div>
+      <Barra real={v.realizado} meta={v.meta} cor={v.realizado >= v.meta ? "bg-success" : "bg-gold"} />
+    </div>
+  );
   return (
-    <Cartao titulo="Recebido e MRR por cabeça · meta x realizado">
-      <ul className="grid gap-4 sm:grid-cols-2">
+    <Cartao titulo="Recebido e MRR por cabeça · meta x realizado" className="h-full">
+      <ul className="flex h-full flex-col justify-around gap-1.5">
         {pessoas.map((p) => (
-          <li key={p.id} className="flex items-start gap-3">
-            <Foto nome={p.nome} avatar={p.avatar} tamanho={44} />
-            <div className="min-w-0 flex-1 space-y-1.5">
-              <p className="truncate text-sm font-medium text-stone-100">{p.nome}</p>
-              <div>
-                <div className="flex justify-between text-xs text-stone-400">
-                  <span>Recebido</span>
-                  <span className="tabular-nums text-stone-200">
-                    {brl.format(p.recebido.realizado)} / {brl.format(p.recebido.meta)}
-                  </span>
-                </div>
-                <Barra real={p.recebido.realizado} meta={p.recebido.meta} cor={p.recebido.realizado >= p.recebido.meta ? "bg-success" : "bg-gold"} />
-              </div>
-              <div>
-                <div className="flex justify-between text-xs text-stone-400">
-                  <span>MRR</span>
-                  <span className="tabular-nums text-stone-200">
-                    {brl.format(p.mrr.realizado)} / {brl.format(p.mrr.meta)}
-                  </span>
-                </div>
-                <Barra real={p.mrr.realizado} meta={p.mrr.meta} cor={p.mrr.realizado >= p.mrr.meta ? "bg-success" : "bg-gold"} />
+          <li key={p.id} className="flex items-center gap-2.5">
+            <Foto nome={p.nome} avatar={p.avatar} tamanho={2.2} />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[0.85rem] font-medium leading-tight text-stone-100">{p.nome}</p>
+              <div className="mt-0.5 flex gap-3">
+                {cel("Recebido", p.recebido)}
+                {cel("MRR", p.mrr)}
               </div>
             </div>
           </li>
@@ -192,17 +194,22 @@ function PorCabeca({ pessoas }: { pessoas: NonNullable<QuadroVista["porCabeca"]>
   );
 }
 
+/** Tudo do negócio numa tela só: compromisso à esquerda; produção e tops à direita. */
 function Quadro({ q }: { q: QuadroVista }) {
+  const principal = q.producao ? <Producao p={q.producao} /> : q.contas ? <Contas contas={q.contas} /> : q.porCabeca ? <PorCabeca pessoas={q.porCabeca} /> : null;
+  const colunasTops = q.tops.length >= 3 ? "grid-cols-3" : "grid-cols-2";
   return (
-    <div className="space-y-4">
-      <Compromisso linhas={q.compromisso} />
-      {q.producao && <Producao p={q.producao} />}
-      {q.contas && <Contas contas={q.contas} />}
-      {q.porCabeca && <PorCabeca pessoas={q.porCabeca} />}
-      <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
-        {q.tops.map((t) => (
-          <Top key={t.titulo} top={t} />
-        ))}
+    <div className="grid min-h-0 flex-1 grid-cols-12 gap-3">
+      <div className="col-span-5 min-h-0">
+        <Compromisso linhas={q.compromisso} />
+      </div>
+      <div className="col-span-7 flex min-h-0 flex-col gap-3">
+        {principal && <div className={"min-h-0 " + (q.producao ? "flex-[0_0_auto] h-[9rem]" : "flex-[1.25]")}>{principal}</div>}
+        <div className={`grid min-h-0 flex-1 gap-3 ${colunasTops}`}>
+          {q.tops.map((t) => (
+            <Top key={t.titulo} top={t} />
+          ))}
+        </div>
       </div>
     </div>
   );
@@ -211,6 +218,7 @@ function Quadro({ q }: { q: QuadroVista }) {
 export default function QuadrosVista({ quadros, falhas, hoje, fixo }: { quadros: QuadroVista[]; falhas: string[]; hoje: string; fixo: boolean }) {
   const router = useRouter();
   const [indice, setIndice] = useState(0);
+  const atual = quadros[Math.min(indice, Math.max(0, quadros.length - 1))];
 
   useEffect(() => {
     if (fixo || quadros.length < 2) return;
@@ -223,24 +231,60 @@ export default function QuadrosVista({ quadros, falhas, hoje, fixo }: { quadros:
     return () => clearInterval(t);
   }, [router]);
 
-  const atual = quadros[Math.min(indice, Math.max(0, quadros.length - 1))];
+  // Cada quadro veste a identidade do próprio negócio (as mesmas variáveis do resto do portal, lidas do <html>).
+  useEffect(() => {
+    const el = document.documentElement;
+    const antes = { negocio: el.getAttribute("data-negocio"), modo: el.getAttribute("data-modo") };
+    if (atual) {
+      el.setAttribute("data-negocio", atual.slug);
+      el.setAttribute("data-modo", CLARO_POR_PADRAO.includes(atual.slug) ? "claro" : "escuro");
+    }
+    return () => {
+      for (const [attr, v] of [["data-negocio", antes.negocio], ["data-modo", antes.modo]] as const) {
+        if (v === null) el.removeAttribute(attr);
+        else el.setAttribute(attr, v);
+      }
+    };
+  }, [atual]);
+
+  // A tela inteira escala com a largura (TV de 1080p ou de 4K), para caber tudo sem rolar.
+  useEffect(() => {
+    const el = document.documentElement;
+    const anterior = el.style.fontSize;
+    const ajustar = () => {
+      el.style.fontSize = `${Math.max(12, Math.min(32, window.innerWidth / 84))}px`;
+    };
+    ajustar();
+    window.addEventListener("resize", ajustar);
+    return () => {
+      window.removeEventListener("resize", ajustar);
+      el.style.fontSize = anterior;
+    };
+  }, []);
+
   const dia = `${hoje.slice(8)}/${hoje.slice(5, 7)}`;
 
   return (
-    <main className="min-h-screen bg-imperium-bg p-6 text-stone-100">
-      <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="text-[10px] uppercase tracking-widest text-stone-500">Gestão à vista · {dia}</p>
-          <h1 className="font-display text-3xl text-gold-bright">{atual?.nome ?? "Gestão à vista"}</h1>
+    <main className="flex h-screen flex-col gap-3 overflow-hidden bg-imperium-bg p-4 text-stone-100">
+      <header className="flex shrink-0 items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          {atual?.bandeira && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={atual.bandeira} alt="" className="h-12 w-12 rounded-lg border border-imperium-line object-cover" />
+          )}
+          <div>
+            <p className="text-[0.65rem] uppercase tracking-widest text-stone-500">Gestão à vista · {dia}</p>
+            <h1 className="font-display text-[1.7rem] font-semibold leading-tight text-gold-bright">{atual?.nome ?? "Gestão à vista"}</h1>
+          </div>
         </div>
         {quadros.length > 1 && (
-          <nav className="flex gap-2">
+          <nav className="flex gap-1.5">
             {quadros.map((q, i) => (
               <button
                 key={q.slug}
                 type="button"
                 onClick={() => setIndice(i)}
-                className={"rounded-full border px-3 py-1 text-xs " + (i === indice ? "border-gold bg-gold/15 text-gold-bright" : "border-imperium-line text-stone-400 hover:text-stone-200")}
+                className={"rounded-full border px-3 py-1 text-[0.7rem] " + (i === indice ? "border-gold bg-gold/15 text-gold-bright" : "border-imperium-line text-stone-400 hover:text-stone-200")}
               >
                 {q.nome}
               </button>
@@ -248,7 +292,7 @@ export default function QuadrosVista({ quadros, falhas, hoje, fixo }: { quadros:
           </nav>
         )}
       </header>
-      {falhas.length > 0 && <p className="mb-4 rounded border border-amber-400/40 p-2 text-sm text-amber-300">Não consegui ler: {falhas.join(", ")}. Os demais quadros estão atualizados.</p>}
+      {falhas.length > 0 && <p className="shrink-0 rounded border border-warning/40 p-2 text-[0.8rem] text-warning-bright">Não consegui ler: {falhas.join(", ")}. Os demais quadros estão atualizados.</p>}
       {atual ? <Quadro q={atual} /> : <p className="text-stone-500">Nenhum negócio disponível para você.</p>}
     </main>
   );

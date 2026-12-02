@@ -25,6 +25,8 @@ export type TopVista = { titulo: string; unidade: UnidadeVista; itens: { nome: s
 export type QuadroVista = {
   slug: string;
   nome: string;
+  /** Bandeira do time (arquivo em /public), usada no cabeçalho. */
+  bandeira: string | null;
   compromisso: LinhaCompromissoVista[];
   /** Energy: contas subidas de cada pessoa, das quais válidas (não perdidas) e inválidas (perdidas). */
   contas: { id: string; nome: string; avatar: string | null; subidas: number; validas: number; invalidas: number }[] | null;
@@ -67,7 +69,7 @@ export function topN(itens: { nome: string; avatar: string | null; valor: number
 }
 
 export async function buscarQuadroVista(admin: SupabaseClient, slug: string, ctx: { ano: number; mes: number; hoje: string }): Promise<QuadroVista | null> {
-  const { data: negocio } = await admin.from("negocios").select("id, slug, nome, equipe_nome").eq("slug", slug).maybeSingle();
+  const { data: negocio } = await admin.from("negocios").select("id, slug, nome, equipe_nome, equipe_bandeira").eq("slug", slug).maybeSingle();
   if (!negocio) return null;
   const [times, { data: perfis }] = await Promise.all([buscarCompromissosDosTimes(admin, ctx.hoje), admin.from("profiles").select("id, full_name, avatar_url")]);
   const avatarPorId = new Map((perfis ?? []).map((p) => [p.id as string, (p.avatar_url as string | null) ?? null]));
@@ -85,7 +87,7 @@ export async function buscarQuadroVista(admin: SupabaseClient, slug: string, ctx
     atingimento: p.atingimento,
     kpis: p.kpis,
   }));
-  const quadro: QuadroVista = { slug, nome: (negocio.equipe_nome as string | null) || (negocio.nome as string), compromisso, contas: null, producao: null, porCabeca: null, tops: [] };
+  const quadro: QuadroVista = { slug, nome: (negocio.equipe_nome as string | null) || (negocio.nome as string), bandeira: (negocio.equipe_bandeira as string | null) ?? null, compromisso, contas: null, producao: null, porCabeca: null, tops: [] };
 
   if (slug === "vorp-energy") {
     const painel = await buscarPainelEnergia(admin, ctx);
