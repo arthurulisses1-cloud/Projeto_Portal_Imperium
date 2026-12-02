@@ -1,0 +1,90 @@
+module.exports = {
+  ordemRotulo: "Material 6",
+  nivel: "Material de apoio",
+  titulo: "Plano de estudos de 12 semanas e bibliografia",
+  subtitulo: "Um calendário para transformar o módulo em domínio, com as leituras certas por tema",
+  duracao: "Plano",
+  resumo: "Cronograma de 12 semanas que combina as 16 aulas com leitura, prática e entrega semanal, mais a bibliografia comentada por tema (estratégia, vendas, preço, métricas, pessoas, retenção) e o hábito de revisão que sustenta o aprendizado.",
+  secoes: [
+    {
+      h: "Como estudar para virar especialista",
+      blocos: [
+        { ul: [
+          "**Aplique no mesmo dia**: cada aula tem um exercício; faça-o no negócio real, não em teoria.",
+          "**Escreva**: o que você não consegue escrever, não entendeu. Mantenha um caderno de arquitetura de receita.",
+          "**Ensine**: explique cada aula a alguém do time. Ensinar fixa.",
+          "**Revise com números**: a cada mês, refaça a receita reversa e o scorecard.",
+        ] },
+        { destaque: { titulo: "Ritmo sugerido", texto: "Cerca de 5 horas por semana: 1h30 de leitura da aula, 1h30 de exercício, 1h de leitura de livro e 1h de aplicação com o time." } },
+      ],
+    },
+    {
+      h: "Calendário de 12 semanas",
+      blocos: [
+        { tabela: { cab: ["Semana", "Aulas", "Entrega da semana"], linhas: [
+          ["1", "01 e 02", "Mapa de gargalos e receita reversa do seu negócio"],
+          ["2", "03", "ICP pontuado e posicionamento"],
+          ["3", "04 e 05", "Canvas de GTM e oferta com três pacotes"],
+          ["4", "06", "Business case de uma oportunidade real"],
+          ["5", "07", "Portfólio de canais e SLA"],
+          ["6", "08", "Funil reescrito com critérios de saída e mapa da venda"],
+          ["7", "09", "Diagnóstico de funil, primeiro experimento e análise de perdas"],
+          ["8", "10", "GRR, NRR, coortes e índice de saúde de conta"],
+          ["9", "11", "Capacidade, quotas e revisão do plano de comissão"],
+          ["10", "12", "Dicionário de métricas, painel executivo e forecast"],
+          ["11", "13 e 14", "Modelo financeiro de 12 meses e mapa do portfólio"],
+          ["12", "15 e 16", "Auditoria com scorecard, plano de 90 dias e projeto final"],
+        ] } },
+      ],
+    },
+    {
+      h: "Bibliografia comentada",
+      blocos: [
+        { h3: "Estratégia e posicionamento" },
+        { ul: [
+          "*Good Strategy Bad Strategy*, Richard Rumelt: o que separa estratégia de lista de metas.",
+          "*Playing to Win*, A. G. Lafley e Roger Martin: escolhas encadeadas de estratégia.",
+          "*7 Powers*, Hamilton Helmer: fontes de vantagem duráveis.",
+          "*Obviously Awesome*, April Dunford: posicionamento passo a passo.",
+          "*Crossing the Chasm*, Geoffrey Moore: entrada por nicho.",
+        ] },
+        { h3: "Go-to-market e aquisição" },
+        { ul: [
+          "*Traction*, Gabriel Weinberg e Justin Mares: canais de aquisição e como testá-los.",
+          "*Predictable Revenue*, Aaron Ross e Marylou Tyler: especialização de papéis.",
+          "*Fanatical Prospecting*, Jeb Blount: disciplina de prospecção.",
+          "*Account-Based Marketing*, Sangram Vajre: foco em contas.",
+        ] },
+        { h3: "Venda e negociação" },
+        { ul: [
+          "*SPIN Selling*, Neil Rackham: perguntas que criam necessidade.",
+          "*Gap Selling*, Jack Keenan: diagnóstico e distância entre estados.",
+          "*The Challenger Sale*, Matthew Dixon e Brent Adamson: ensinar para vender.",
+          "*Never Split the Difference*, Chris Voss: negociação com perguntas calibradas.",
+        ] },
+        { h3: "Preço e oferta" },
+        { ul: [
+          "*Monetizing Innovation*, Madhavan Ramanujam e Georg Tacke: preço desenhado junto com o produto.",
+          "*Pricing with Confidence*, Ronald Baker: preço por valor para serviços.",
+          "*$100M Offers*, Alex Hormozi: construção de ofertas.",
+        ] },
+        { h3: "Métricas, dados e operação" },
+        { ul: [
+          "*The Sales Acceleration Formula*, Mark Roberge: venda orientada por dados.",
+          "*Measure What Matters*, John Doerr: metas e resultados-chave.",
+          "*The Goal*, Eliyahu Goldratt: gargalos e Teoria das Restrições.",
+          "*The Lean Startup*, Eric Ries: aprendizado validado e métricas acionáveis.",
+          "*Hacking Growth*, Sean Ellis e Morgan Brown: ciclo de experimentos.",
+        ] },
+        { h3: "Pessoas e retenção" },
+        { ul: [
+          "*High Output Management*, Andy Grove: rituais e indicadores de gestão.",
+          "*Drive*, Daniel Pink: motivação.",
+          "*Customer Success*, Dan Steinman, Nick Mehta e Lincoln Murphy: sucesso do cliente como motor de receita.",
+          "*Blueprints for a SaaS Sales Organization*, Jacco van der Kooij e Fernando Pereira: organização de vendas.",
+        ] },
+        { p: "Nenhuma dessas leituras é obrigatória. Leia **uma por tema** quando a aula correspondente despertar uma dúvida que você quer aprofundar." },
+      ],
+    },
+  ],
+};

@@ -129,6 +129,7 @@ export const CATEGORIAS_MODULO: { value: string; label: string }[] = [
   { value: "lideranca", label: "Liderança" },
   { value: "livros", label: "Livros" },
   { value: "marketing", label: "Marketing" },
+  { value: "receita", label: "Arquitetura de Receita" },
   { value: "gestao", label: "Gestão" },
   { value: "vorp-energy", label: "Vorp Energy" },
   { value: "vorp-crm", label: "Vorp CRM" },

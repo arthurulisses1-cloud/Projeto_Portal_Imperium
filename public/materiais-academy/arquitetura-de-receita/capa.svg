@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 900" width="600" height="900" role="img" aria-label="Arquitetura de Receita">
+  <defs>
+    <linearGradient id="fundo" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#141428"/>
+      <stop offset="1" stop-color="#0f0f23"/>
+    </linearGradient>
+  </defs>
+  <rect width="600" height="900" fill="url(#fundo)"/>
+  <!-- Estrutura: seis blocos empilhados como uma arquitetura -->
+  <g transform="translate(90 250)">
+    <rect x="0" y="330" width="420" height="38" fill="#325572"/>
+    <rect x="30" y="278" width="360" height="38" fill="#1d3547"/>
+    <rect x="60" y="226" width="300" height="38" fill="#325572"/>
+    <rect x="90" y="174" width="240" height="38" fill="#fe924c"/>
+    <rect x="120" y="122" width="180" height="38" fill="#ff7439"/>
+    <rect x="150" y="70" width="120" height="38" fill="#fc5400"/>
+    <polygon points="210,0 250,52 170,52" fill="#fc5400"/>
+  </g>
+  <rect x="60" y="130" width="70" height="6" fill="#fc5400"/>
+  <text x="60" y="110" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" letter-spacing="4" fill="#fe924c">IMPERIUM ACADEMY</text>
+  <text x="60" y="745" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="56" font-weight="800" fill="#ffffff">Arquitetura</text>
+  <text x="60" y="805" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="56" font-weight="800" fill="#fc5400">de Receita</text>
+  <text x="60" y="850" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="22" fill="#d8d8e6">Do zero ao avançado · 16 aulas</text>
+</svg>
