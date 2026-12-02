@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import type { LinhaCompromissoVista, QuadroVista, ResumoVista, TopVista, UnidadeVista } from "@/lib/gestao-vista";
+import type { ConsolidadoVista, LinhaCompromissoVista, QuadroVista, ResumoVista, TopVista, UnidadeVista } from "@/lib/gestao-vista";
 import { NEGOCIO_COR, nomeEquipe } from "@/lib/negocios";
 
 const SEGUNDOS_POR_QUADRO = 30;
@@ -327,13 +327,81 @@ function Resumo({ r }: { r: ResumoVista }) {
   );
 }
 
-export default function QuadrosVista({ quadros, resumo, falhas, hoje, fixo }: { quadros: QuadroVista[]; resumo: ResumoVista | null; falhas: string[]; hoje: string; fixo: boolean }) {
+/** Última tela: o compromisso do dia de cada negócio somado, prometido x cumprido, em quatro quadros. */
+function ConsolidadoCompromisso({ itens }: { itens: ConsolidadoVista[] }) {
+  return (
+    <div className="grid min-h-0 flex-1 grid-cols-2 gap-3">
+      {itens.map((n) => {
+        const cor = NEGOCIO_COR[n.slug] ?? "201 162 74";
+        const ating = n.atingimento === null ? null : Math.round(n.atingimento * 100);
+        const kpis = n.kpis;
+        return (
+          <section key={n.slug} className="flex min-h-0 flex-col gap-2 overflow-hidden rounded-lg border bg-imperium-surface p-4" style={{ borderColor: `rgb(${cor} / 0.55)` }}>
+            <div className="flex shrink-0 items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-3">
+                {n.bandeira && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={n.bandeira} alt="" className="h-12 w-12 shrink-0 rounded-md object-cover" />
+                )}
+                <div className="min-w-0">
+                  <p className="truncate text-[1.3rem] font-semibold" style={{ color: `rgb(${cor})` }}>
+                    {n.nome}
+                  </p>
+                  <p className="text-[0.75rem] text-stone-400">
+                    {n.lancaram} de {n.esperados} {n.esperados === 1 ? "lançou" : "lançaram"} o compromisso
+                  </p>
+                </div>
+              </div>
+              <p className="text-[2.6rem] font-semibold leading-none text-stone-100">{ating === null ? "—" : `${ating}%`}</p>
+            </div>
+            {kpis.length === 0 ? (
+              <p className="my-auto text-center text-[1rem] text-stone-500">Ninguém lançou o compromisso de hoje.</p>
+            ) : (
+              <ul className="flex min-h-0 flex-1 flex-col justify-around gap-1.5">
+                {kpis.map((k) => {
+                  const p = k.meta > 0 ? Math.round((k.realizado / k.meta) * 100) : 0;
+                  return (
+                    <li key={k.chave}>
+                      <div className="flex items-baseline justify-between gap-2 text-[0.85rem]">
+                        <span className="truncate text-stone-300">{k.label}</span>
+                        <span className="shrink-0 text-stone-400">
+                          <span className={"text-[1.3rem] font-semibold tabular-nums " + (k.realizado >= k.meta ? "text-success-bright" : "text-stone-100")}>{nf.format(k.realizado)}</span>
+                          {" / "}
+                          {nf.format(k.meta)} · {p}%
+                        </span>
+                      </div>
+                      <div className="mt-0.5 h-3 overflow-hidden rounded-full bg-imperium-raised">
+                        <div className="h-full rounded-full" style={{ width: `${Math.min(100, p)}%`, backgroundColor: `rgb(${cor})` }} />
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+type Tela = { tipo: "quadro"; q: QuadroVista } | { tipo: "resumo" } | { tipo: "compromisso" };
+
+export default function QuadrosVista({ quadros, resumo, consolidado, falhas, hoje, fixo }: { quadros: QuadroVista[]; resumo: ResumoVista | null; consolidado: ConsolidadoVista[] | null; falhas: string[]; hoje: string; fixo: boolean }) {
   const router = useRouter();
   const [indice, setIndice] = useState(0);
-  // As telas dos negócios e, por último, o resumo contra a meta.
-  const total = quadros.length + (resumo ? 1 : 0);
-  const naResumo = !!resumo && Math.min(indice, Math.max(0, total - 1)) === quadros.length;
-  const atual = naResumo ? undefined : quadros[Math.min(indice, Math.max(0, quadros.length - 1))];
+  // As telas dos negócios, depois o resumo contra a meta e, por último, o compromisso do dia de cada negócio.
+  const telas: Tela[] = [
+    ...quadros.map((q) => ({ tipo: "quadro" as const, q })),
+    ...(resumo ? [{ tipo: "resumo" as const }] : []),
+    ...(consolidado && consolidado.length > 0 ? [{ tipo: "compromisso" as const }] : []),
+  ];
+  const total = telas.length;
+  const posicao = Math.min(indice, Math.max(0, total - 1));
+  const tela = telas[posicao];
+  const naResumo = tela?.tipo === "resumo";
+  const noCompromisso = tela?.tipo === "compromisso";
+  const atual = tela?.tipo === "quadro" ? tela.q : undefined;
 
   useEffect(() => {
     if (fixo || total < 2) return;
@@ -393,17 +461,17 @@ export default function QuadrosVista({ quadros, resumo, falhas, hoje, fixo }: { 
           )}
           <div>
             <p className="text-[0.65rem] uppercase tracking-widest text-stone-500">Gestão à vista · {dia}</p>
-            <h1 className="font-display text-[1.7rem] font-semibold leading-tight text-gold-bright">{naResumo ? "Resumo · negócios x meta" : atual?.nome ?? "Gestão à vista"}</h1>
+            <h1 className="font-display text-[1.7rem] font-semibold leading-tight text-gold-bright">{naResumo ? "Resumo · negócios x meta" : noCompromisso ? "Compromisso do dia · prometido x cumprido" : atual?.nome ?? "Gestão à vista"}</h1>
           </div>
         </div>
         {total > 1 && (
           <nav className="flex gap-1.5">
-            {[...quadros.map((q) => q.nome), ...(resumo ? ["Resumo"] : [])].map((nome, i) => (
+            {telas.map((t) => (t.tipo === "quadro" ? t.q.nome : t.tipo === "resumo" ? "Resumo" : "Compromisso")).map((nome, i) => (
               <button
                 key={nome}
                 type="button"
                 onClick={() => setIndice(i)}
-                className={"rounded-full border px-3 py-1 text-[0.7rem] " + (i === Math.min(indice, total - 1) ? "border-gold bg-gold/15 text-gold-bright" : "border-imperium-line text-stone-400 hover:text-stone-200")}
+                className={"rounded-full border px-3 py-1 text-[0.7rem] " + (i === posicao ? "border-gold bg-gold/15 text-gold-bright" : "border-imperium-line text-stone-400 hover:text-stone-200")}
               >
                 {nome}
               </button>
@@ -412,7 +480,7 @@ export default function QuadrosVista({ quadros, resumo, falhas, hoje, fixo }: { 
         )}
       </header>
       {falhas.length > 0 && <p className="shrink-0 rounded border border-warning/40 p-2 text-[0.8rem] text-warning-bright">Não consegui ler: {falhas.join(", ")}. Os demais quadros estão atualizados.</p>}
-      {naResumo && resumo ? <Resumo r={resumo} /> : atual ? <Quadro q={atual} /> : <p className="text-stone-500">Nenhum negócio disponível para você.</p>}
+      {noCompromisso && consolidado ? <ConsolidadoCompromisso itens={consolidado} /> : naResumo && resumo ? <Resumo r={resumo} /> : atual ? <Quadro q={atual} /> : <p className="text-stone-500">Nenhum negócio disponível para você.</p>}
     </main>
   );
 }

@@ -67,6 +67,42 @@ export async function buscarResumoVista(admin: SupabaseClient, ctx: { ano: numbe
   return { mesLabel: `${MESES[ctx.mes - 1]} de ${ctx.ano}`, ritmoPct, linhas };
 }
 
+/** Última tela: o compromisso do dia de cada negócio, somado (prometido x cumprido). */
+export type ConsolidadoVista = {
+  slug: string;
+  nome: string;
+  bandeira: string | null;
+  kpis: { chave: string; label: string; meta: number; realizado: number }[];
+  lancaram: number;
+  esperados: number;
+  /** Atingimento médio de quem lançou (0 a 1); null = ninguém lançou. */
+  atingimento: number | null;
+};
+
+export async function buscarConsolidadoVista(admin: SupabaseClient, slugs: readonly string[], hoje: string): Promise<ConsolidadoVista[]> {
+  const [times, { data: negocios }] = await Promise.all([
+    buscarCompromissosDosTimes(admin, hoje),
+    admin.from("negocios").select("slug, nome, equipe_nome, equipe_bandeira").in("slug", slugs as string[]),
+  ]);
+  const info = new Map((negocios ?? []).map((n) => [n.slug as string, n]));
+  return slugs.flatMap((slug) => {
+    const t = times.find((x) => x.slug === slug);
+    const n = info.get(slug);
+    if (!t || !n) return [];
+    return [
+      {
+        slug,
+        nome: ((n.equipe_nome as string | null) || (n.nome as string)) ?? slug,
+        bandeira: (n.equipe_bandeira as string | null) ?? null,
+        kpis: t.kpis.map((k) => ({ chave: k.chave, label: k.label, meta: k.meta, realizado: k.realizado })),
+        lancaram: t.lancaram,
+        esperados: t.esperados,
+        atingimento: t.atingimento,
+      },
+    ];
+  });
+}
+
 export const NEGOCIOS_DA_VISTA = ["vorp-energy", "vorp-finance", "matchsales", "vorp"] as const;
 
 const semAcento = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase();
