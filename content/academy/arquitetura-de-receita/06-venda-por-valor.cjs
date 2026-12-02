@@ -1,11 +1,11 @@
 module.exports = {
   ordemRotulo: "Aula 06",
   nivel: "Nível 2 · Go-to-market",
-  titulo: "Venda por valor (VAS)",
+  titulo: "Venda por valor",
   subtitulo: "Construir o caso de negócio com o cliente: dor, impacto, valor e prova",
   duracao: "60 min de leitura",
   resumo:
-    "Como vender por valor: diagnóstico de dor, quantificação de impacto, hipótese de valor, caso de negócio e prova. Cobre o fluxo discovery, valor e decisão, a matriz dor-impacto-solução, MEDDICC, o business case em uma página e as perguntas que levam o cliente a vender para si mesmo.",
+    "Como vender por valor (a base de qualquer venda consultiva, inclusive a de VaaS da Aula 14): diagnóstico de dor, quantificação de impacto, hipótese de valor, caso de negócio e prova. Cobre o fluxo discovery, valor e decisão, a matriz dor-impacto-solução, MEDDICC, o business case em uma página e as perguntas que levam o cliente a vender para si mesmo.",
   objetivos: [
     "conduzir uma descoberta que gere dor, impacto e urgência quantificados",
     "construir um caso de negócio de uma página que o decisor leve para a diretoria",
@@ -14,10 +14,10 @@ module.exports = {
   ],
   secoes: [
     {
-      h: "1. O que entendemos por VAS",
+      h: "1. O que é vender por valor",
       blocos: [
-        { p: "Neste módulo, **VAS** é a abordagem de venda por valor: a venda é conduzida como a construção, junto com o cliente, de um caso de negócio em que o ganho é maior que o investimento. O vendedor deixa de ser quem apresenta produto e passa a ser quem **ajuda o cliente a decidir bem**." },
-        { destaque: { titulo: "Nota para a equipe", texto: "Se na Vorp a sigla VAS tem um significado específico no método interno, use esta aula como base e substitua os nomes das etapas pelos do seu material. A lógica (dor, impacto, valor, prova, decisão) é a mesma em qualquer método de venda por valor." } },
+        { p: "**Venda por valor** é a abordagem em que a venda é conduzida como a construção, junto com o cliente, de um caso de negócio em que o ganho é maior que o investimento. O vendedor deixa de ser quem apresenta produto e passa a ser quem **ajuda o cliente a decidir bem**." },
+        { destaque: { titulo: "Ligação com o VaaS", texto: "No VaaS (Aula 14), a Vorp vende a **função comercial como serviço** a outras empresas. Quem vende esse contrato precisa dominar a venda por valor: o cliente compra o resultado, e a conversa é o retorno em reais frente ao custo de um time interno." } },
         { p: "Vender por valor não é ser mais caro. É ser **o mais claro sobre o retorno**: o preço passa a ser uma fração do ganho e a conversa sai da comparação com concorrente." },
       ],
     },

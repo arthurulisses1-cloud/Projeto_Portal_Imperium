@@ -1,5 +1,5 @@
 module.exports = {
-  ordemRotulo: "Aula 14",
+  ordemRotulo: "Aula 15",
   nivel: "Nível 5 · Avançado",
   titulo: "Estratégia avançada e portfólio de negócios",
   subtitulo: "Alocar atenção e capital entre negócios, construir vantagem e escalar sem perder margem",

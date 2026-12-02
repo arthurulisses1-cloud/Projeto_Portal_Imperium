@@ -128,13 +128,13 @@ function main() {
   }
 
   const linhas = itens.map((i, idx) => `    (${sqlTexto(i.titulo)}, ${sqlTexto(i.resumo)}, ${sqlTexto("/materiais-academy/arquitetura-de-receita/" + i.slug + ".pdf")}, ${(idx + 1) * 10})`).join(",\n");
-  const sql = `-- Módulo "Arquitetura de Receita" da Imperium Academy: do zero ao avançado (fundamentos, GTM, VAS, processo comercial, retenção,
+  const sql = `-- Módulo "Arquitetura de Receita" da Imperium Academy: do zero ao avançado (fundamentos, GTM, VaaS, processo comercial, retenção,
 -- estrutura e incentivos, dados e modelagem). Cada aula e cada material é um PDF em /public/materiais-academy/arquitetura-de-receita
 -- (gerados por scripts/build-academy-receita.cjs a partir de content/academy/arquitetura-de-receita). Idempotente: roda de novo sem duplicar.
 
 insert into academy_modulos (titulo, descricao, categoria, ordem, ativo, destaque, ranks_liberados)
 select 'Arquitetura de Receita',
-       'Do zero ao avançado: como desenhar, medir e escalar a máquina de receita (mercado, oferta, GTM, venda por valor, processo comercial, retenção, estrutura, incentivos, dados e modelagem). 16 aulas e 6 materiais de apoio em PDF.',
+       'Do zero ao avançado: como desenhar, medir e escalar a máquina de receita (mercado, oferta, GTM, venda por valor, processo comercial, retenção, estrutura, incentivos, dados, modelagem e VaaS: vendas como serviço). 17 aulas e 6 materiais de apoio em PDF.',
        'receita', 5, true, true, null::app_rank[]
 where not exists (select 1 from academy_modulos where titulo = 'Arquitetura de Receita');
 

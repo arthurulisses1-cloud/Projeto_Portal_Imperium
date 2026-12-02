@@ -1,5 +1,5 @@
 module.exports = {
-  ordemRotulo: "Aula 15",
+  ordemRotulo: "Aula 16",
   nivel: "Nível 5 · Avançado",
   titulo: "Implantação em 90 dias",
   subtitulo: "Auditar, priorizar e implantar a arquitetura de receita em um negócio, sem parar a operação",
@@ -91,7 +91,7 @@ module.exports = {
           "**Galácticos**: o foco inicial é o handoff entre BDR e executivo e a validação da recorrência.",
           "**Finance**: documentos mínimos por etapa e funil por faixa de ticket.",
           "**Energy**: critérios para conta subida e acompanhamento da validação.",
-          "**MedSales**: use este plano como roteiro do seu primeiro projeto de arquitetura de receita. A Aula 16 transforma isso no projeto final.",
+          "**MedSales**: use este plano como roteiro do seu primeiro projeto de arquitetura de receita. A Aula 17 transforma isso no projeto final.",
         ] } },
       ],
     },

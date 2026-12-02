@@ -1,5 +1,5 @@
 module.exports = {
-  ordemRotulo: "Aula 16",
+  ordemRotulo: "Aula 17",
   nivel: "Nível 5 · Avançado",
   titulo: "Projeto final: a arquitetura de receita de um negócio",
   subtitulo: "Aplicar tudo em um documento que você pode apresentar à liderança",
@@ -34,8 +34,8 @@ module.exports = {
           ["8. Pessoas e incentivos", "Estrutura, capacidade, quotas, plano de comissão", "11"],
           ["9. Dados e governança", "Dicionário de métricas, painéis, rituais, forecast", "12"],
           ["10. Modelo financeiro", "Premissas, três cenários, sensibilidade, caixa", "13"],
-          ["11. Estratégia", "Vantagem competitiva, lugar no portfólio, expansão", "14"],
-          ["12. Plano de 90 dias", "Scorecard, priorização ICE, plano 30-60-90, gestão da mudança", "15"],
+          ["11. Estratégia e modelo de negócio", "Vantagem competitiva, lugar no portfólio, expansão e, se couber, o modelo de VaaS", "14, 15"],
+          ["12. Plano de 90 dias", "Scorecard, priorização ICE, plano 30-60-90, gestão da mudança", "16"],
         ] } },
       ],
     },
