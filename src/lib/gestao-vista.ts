@@ -162,9 +162,9 @@ export async function buscarQuadroVista(admin: SupabaseClient, slug: string, ctx
     quadro.porCabeca = vendem
       .map((l) => ({ ...l, avatar: avatar(l.id) }))
       .sort((a, b) => b.recebido.realizado - a.recebido.realizado || a.nome.localeCompare(b.nome, "pt-BR"));
-    // No Galácticos o Diretor também vende e entra no ranking de recebido (sem meta individual).
+    // O Diretor também vende (Galácticos e Acrópole) e entra no ranking de recebido; ele é extra, fora das metas.
     const ranqueados = vendem.map((l) => ({ nome: l.nome, avatar: avatar(l.id), valor: l.recebido.realizado }));
-    if (slug === "matchsales") {
+    {
       const diretor = (perfis ?? []).find((p) => p.role === "diretor" && p.ativo !== false);
       if (diretor && !vendem.some((l) => l.id === diretor.id)) {
         const meu = (vendasMes ?? []).filter((v) => v.profile_id === diretor.id).reduce((s, v) => s + Number(v.valor ?? 0), 0);
