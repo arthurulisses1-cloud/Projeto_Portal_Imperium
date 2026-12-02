@@ -3,7 +3,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buscarCompromissosDosTimes } from "@/lib/compromisso-time";
 import { buscarPainelEnergia } from "@/lib/energy-time";
-import { buscarPaceNegocios } from "@/lib/pace-negocio";
+import { buscarPaceNegocios, limitesDoMes } from "@/lib/pace-negocio";
 import { buscarPainelFinance } from "@/lib/finance-time";
 import { buscarPainelHead } from "@/lib/head-negocio";
 
@@ -36,6 +36,21 @@ export type QuadroVista = {
   porCabeca: { id: string; nome: string; avatar: string | null; recebido: { meta: number; realizado: number }; mrr: { meta: number; realizado: number } }[] | null;
   tops: TopVista[];
 };
+
+/** Soma, por indicador, o compromisso de quem lançou (pura). */
+export function somarKpis(linhas: Pick<LinhaCompromissoVista, "lancou" | "kpis">[]): LinhaCompromissoVista["kpis"] {
+  const por = new Map<string, LinhaCompromissoVista["kpis"][number]>();
+  for (const l of linhas) {
+    if (!l.lancou) continue;
+    for (const k of l.kpis) {
+      const t = por.get(k.chave) ?? { chave: k.chave, label: k.label, meta: 0, realizado: 0 };
+      t.meta += k.meta;
+      t.realizado += k.realizado;
+      por.set(k.chave, t);
+    }
+  }
+  return Array.from(por.values());
+}
 
 export const NEGOCIOS_DA_VISTA = ["vorp-energy", "vorp-finance", "matchsales", "vorp"] as const;
 
@@ -71,7 +86,7 @@ export function topN(itens: { nome: string; avatar: string | null; valor: number
 export async function buscarQuadroVista(admin: SupabaseClient, slug: string, ctx: { ano: number; mes: number; hoje: string }): Promise<QuadroVista | null> {
   const { data: negocio } = await admin.from("negocios").select("id, slug, nome, equipe_nome, equipe_bandeira").eq("slug", slug).maybeSingle();
   if (!negocio) return null;
-  const [times, { data: perfis }] = await Promise.all([buscarCompromissosDosTimes(admin, ctx.hoje), admin.from("profiles").select("id, full_name, avatar_url")]);
+  const [times, { data: perfis }] = await Promise.all([buscarCompromissosDosTimes(admin, ctx.hoje), admin.from("profiles").select("id, full_name, avatar_url, role, ativo")]);
   const avatarPorId = new Map((perfis ?? []).map((p) => [p.id as string, (p.avatar_url as string | null) ?? null]));
   const todosPerfis = (perfis ?? []).map((p) => ({ id: p.id as string, nome: p.full_name as string }));
   const avatar = (id: string) => avatarPorId.get(id) ?? null;
@@ -87,10 +102,20 @@ export async function buscarQuadroVista(admin: SupabaseClient, slug: string, ctx
     atingimento: p.atingimento,
     kpis: p.kpis,
   }));
+  // Acrópole: o closer (Bruno) vende quase tudo e o compromisso dele é a soma do que o time se comprometeu a fazer.
+  if (slug === "vorp") {
+    const doTimeSdr = compromisso.filter((c) => !c.automatico);
+    for (const c of compromisso) {
+      if (!c.automatico) continue;
+      c.kpis = somarKpis(doTimeSdr);
+      c.lancou = doTimeSdr.some((x) => x.lancou) && c.kpis.some((k) => k.meta > 0);
+      c.automatico = false;
+    }
+  }
   const quadro: QuadroVista = { slug, nome: (negocio.equipe_nome as string | null) || (negocio.nome as string), bandeira: (negocio.equipe_bandeira as string | null) ?? null, compromisso, contas: null, producao: null, porCabeca: null, tops: [] };
 
   if (slug === "vorp-energy") {
-    const painel = await buscarPainelEnergia(admin, ctx);
+    const painel = await buscarPainelEnergia(admin, ctx, { incluirHead: true });
     quadro.contas = painel.pessoas
       .map((p) => ({ id: p.id, nome: p.nome, avatar: avatar(p.id), subidas: p.funil.subidas, validas: p.funil.subidas - p.funil.perdidas, invalidas: p.funil.perdidas }))
       .sort((a, b) => b.subidas - a.subidas || a.nome.localeCompare(b.nome, "pt-BR"));
@@ -111,11 +136,41 @@ export async function buscarQuadroVista(admin: SupabaseClient, slug: string, ctx
     }
   } else if (slug === "matchsales" || slug === "vorp") {
     const painel = await buscarPainelHead(admin, { id: negocio.id as string, slug }, ctx);
-    const vendem = painel.time.filter((l) => l.recebido !== null);
-    const metaMrrPessoa = vendem.length > 0 ? painel.mrr.meta / vendem.length : 0;
+    const { inicio, fim } = limitesDoMes(ctx.ano, ctx.mes);
+    const fimExcl = new Date(Date.parse(fim + "T00:00:00Z") + 86400_000).toISOString().slice(0, 10);
+    const { data: vendasMes } = await admin.from("vendas").select("profile_id, indicador_id, valor, mrr").eq("negocio_id", negocio.id).gte("data", inicio).lt("data", fimExcl).range(0, 19999);
+    let vendem: { id: string; nome: string; recebido: { meta: number; realizado: number }; mrr: { meta: number; realizado: number } }[];
+    if (slug === "vorp") {
+      // Acrópole: quem fecha é o closer, então o recebido e o MRR por cabeça são do pré-vendas (SDR/BDR) que originou a venda
+      // (ou que vendeu sozinho); a meta do negócio se divide em partes iguais entre eles.
+      const { data: pre } = await admin.from("profile_negocios").select("profile_id, profiles!inner(id, full_name, ativo)").eq("negocio_id", negocio.id).in("cargo", ["sdr", "bdr", "pre_vendas"]);
+      type P = { profile_id: string; profiles: { id: string; full_name: string; ativo: boolean } | { id: string; full_name: string; ativo: boolean }[] };
+      const sdrs = ((pre ?? []) as unknown as P[]).map((l) => (Array.isArray(l.profiles) ? l.profiles[0] : l.profiles)).filter((p) => p?.ativo);
+      vendem = sdrs.map((p) => {
+        const minhas = (vendasMes ?? []).filter((v) => v.indicador_id === p.id || v.profile_id === p.id);
+        return {
+          id: p.id,
+          nome: p.full_name,
+          recebido: { meta: painel.recebido.meta / Math.max(1, sdrs.length), realizado: minhas.reduce((s, v) => s + Number(v.valor ?? 0), 0) },
+          mrr: { meta: painel.mrr.meta / Math.max(1, sdrs.length), realizado: minhas.reduce((s, v) => s + Number(v.mrr ?? 0), 0) },
+        };
+      });
+    } else {
+      const executivos = painel.time.filter((l) => l.recebido !== null);
+      vendem = executivos.map((l) => ({ id: l.id, nome: l.nome, recebido: { meta: l.recebido?.meta ?? 0, realizado: l.recebido?.recebido ?? 0 }, mrr: { meta: painel.mrr.meta / executivos.length, realizado: l.mrr } }));
+    }
     quadro.porCabeca = vendem
-      .map((l) => ({ id: l.id, nome: l.nome, avatar: avatar(l.id), recebido: { meta: l.recebido?.meta ?? 0, realizado: l.recebido?.recebido ?? 0 }, mrr: { meta: metaMrrPessoa, realizado: l.mrr } }))
+      .map((l) => ({ ...l, avatar: avatar(l.id) }))
       .sort((a, b) => b.recebido.realizado - a.recebido.realizado || a.nome.localeCompare(b.nome, "pt-BR"));
+    // No Galácticos o Diretor também vende e entra no ranking de recebido (sem meta individual).
+    const ranqueados = vendem.map((l) => ({ nome: l.nome, avatar: avatar(l.id), valor: l.recebido.realizado }));
+    if (slug === "matchsales") {
+      const diretor = (perfis ?? []).find((p) => p.role === "diretor" && p.ativo !== false);
+      if (diretor && !vendem.some((l) => l.id === diretor.id)) {
+        const meu = (vendasMes ?? []).filter((v) => v.profile_id === diretor.id).reduce((s, v) => s + Number(v.valor ?? 0), 0);
+        ranqueados.push({ nome: diretor.full_name as string, avatar: avatar(diretor.id as string), valor: meu });
+      }
+    }
     const mesChave = `${ctx.ano}-${String(ctx.mes).padStart(2, "0")}`;
     const { data: ranking } = await admin.from("integracao_estado").select("valor").eq("chave", `ranking:${slug}:${mesChave}`).maybeSingle();
     const r = (ranking?.valor ?? {}) as Record<string, { nome: string; total: number }[]>;
@@ -129,7 +184,7 @@ export async function buscarQuadroVista(admin: SupabaseClient, slug: string, ctx
     quadro.tops = [
       { titulo: "Top agendamentos do mês", unidade: "num", itens: topN(doRanking("reunioes_agendadas")) },
       { titulo: "Top reuniões realizadas do mês", unidade: "num", itens: topN(doRanking("reunioes_realizadas")) },
-      { titulo: "Top recebido por cabeça no mês", unidade: "reais", itens: topN(vendem.map((l) => ({ nome: l.nome, avatar: avatar(l.id), valor: l.recebido?.recebido ?? 0 }))) },
+      { titulo: "Top recebido por cabeça no mês", unidade: "reais", itens: topN(ranqueados) },
     ];
   }
   return quadro;

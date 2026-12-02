@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { perfilDoNomeCrm, topN } from "@/lib/gestao-vista";
+import { perfilDoNomeCrm, somarKpis, topN } from "@/lib/gestao-vista";
 
 const perfis = [
   { id: "1", nome: "Fernando César Félix Honorato" },
@@ -27,5 +27,15 @@ describe("gestão à vista", () => {
     ];
     expect(topN(itens, 2).map((i) => i.nome)).toEqual(["D", "A"]);
     expect(topN(itens).map((i) => i.nome)).toEqual(["D", "A", "B"]);
+  });
+
+  it("soma o compromisso por indicador, só de quem lançou", () => {
+    const k = (chave: string, meta: number, realizado: number) => ({ chave, label: chave, meta, realizado });
+    const r = somarKpis([
+      { lancou: true, kpis: [k("agendadas", 4, 1), k("realizadas", 1, 0)] },
+      { lancou: true, kpis: [k("agendadas", 2, 1)] },
+      { lancou: false, kpis: [k("agendadas", 9, 9)] },
+    ]);
+    expect(r).toEqual([k("agendadas", 6, 2), k("realizadas", 1, 0)]);
   });
 });

@@ -143,7 +143,7 @@ export type PainelEnergia = {
 };
 
 /** Lê a Sunne (cache) e monta o painel do Energy: o time e cada vendedor com funil, kWh e faturamento. */
-export async function buscarPainelEnergia(supabase: SupabaseClient, ctx: { ano: number; mes: number; hoje: string }): Promise<PainelEnergia> {
+export async function buscarPainelEnergia(supabase: SupabaseClient, ctx: { ano: number; mes: number; hoje: string }, opcoes: { incluirHead?: boolean } = {}): Promise<PainelEnergia> {
   const { ano, mes, hoje } = ctx;
   const { data: negocio } = await supabase.from("negocios").select("id").eq("slug", SLUG_ENERGY).maybeSingle();
   if (!negocio) throw new Error("Negócio Energy não encontrado");
@@ -154,13 +154,15 @@ export async function buscarPainelEnergia(supabase: SupabaseClient, ctx: { ano: 
   ]);
 
   type M = { cargo: string; profiles: { id: string; full_name: string; ativo: boolean } | { id: string; full_name: string; ativo: boolean }[] };
-  const vendem = ((membros ?? []) as unknown as M[])
+  const todos = ((membros ?? []) as unknown as M[])
     .map((m) => ({ cargo: m.cargo, p: Array.isArray(m.profiles) ? m.profiles[0] : m.profiles }))
-    .filter((m) => m.p?.ativo && CARGOS_VENDEM_ENERGY.includes(m.cargo));
+    .filter((m) => m.p?.ativo);
 
   const vendedores = vendedoresSunne(rede.organizacoes, perfis ?? []);
   const orgsDe = new Map<string, Set<string>>();
   for (const [orgId, v] of Array.from(vendedores)) if (v.profileId) orgsDe.set(v.profileId, (orgsDe.get(v.profileId) ?? new Set()).add(orgId));
+  // O Head que também vende (tem conta própria na Sunne) entra quando a tela pede (Gestão à vista); nos demais painéis fica de fora.
+  const vendem = todos.filter((m) => CARGOS_VENDEM_ENERGY.includes(m.cargo) || (!!opcoes.incluirHead && m.cargo === "head" && orgsDe.has(m.p.id)));
 
   const n = Math.max(1, vendem.length);
   const metaKwh = Math.round(metaKwhForecast(SLUG_ENERGY, ano, mes));
