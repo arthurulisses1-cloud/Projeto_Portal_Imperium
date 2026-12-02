@@ -20,4 +20,13 @@ describe("Acrópole: venda feita sozinho com SDR + closer", () => {
     );
     expect(linhas.map((l) => [l.beneficiarioId, l.papel, l.valor])).toEqual([["jorge", "closer", 390], ["jorge", "sdr", 260], ["dir", "diretor", 390]]);
   });
+
+  it("Torque Ferramentas (gestão de tráfego do Diretor): R$ 2.000 inbound paga 3% + 2% + 3% a ele", () => {
+    const linhas = comissaoDaVenda(
+      "vorp",
+      { id: "t", valor: 2000, canal: "inbound", closerId: "dir", closerCargo: "diretor", indicadorId: indicadorDaVenda("vorp", { profile_id: "dir", crm_deal_id: "63a66866-5dea-42f9-a00f-43492b70a9b2" }) },
+      { headId: null, diretorId: "dir" },
+    );
+    expect(linhas.map((l) => [l.papel, l.valor])).toEqual([["closer", 60], ["sdr", 40], ["diretor", 60]]);
+  });
 });

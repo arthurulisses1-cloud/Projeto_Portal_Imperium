@@ -1,7 +1,7 @@
 // Recorrências de um mês: quais contratos têm recorrência prevista e quanto cada pessoa recebe. O Diretor valida um a um
 // no fechamento; só o confirmado entra na comissão. Acrópole e Galácticos.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { canalComissaoMatch, comissaoDaVenda, crmNaVorp, MATCH_COMISSAO_10_SEMPRE, type Canal, type ContextoNegocio, type PapelComissao } from "@/lib/comissao-negocio";
+import { canalComissaoMatch, comissaoDaVenda, crmNaVorp, indicadorDaVenda, MATCH_COMISSAO_10_SEMPRE, type Canal, type ContextoNegocio, type PapelComissao } from "@/lib/comissao-negocio";
 import { ehSinalDePlano, mesesPagosDaVenda, planoVorp, somaMesesData } from "@/lib/sdr-negocio";
 import { buscarDecisoesRecorrencia, type DecisaoRecorrencia } from "@/lib/auditoria-comissao";
 import { buscarValidacoes, mapaDeSaidas, type StatusRecorrencia, type ValidacaoRecorrencia } from "@/lib/recorrencia-validacoes";
@@ -138,7 +138,7 @@ export function partesDaRecorrencia(slug: string, contrato: ContratoDoMes, ctx: 
       canal,
       closerId: v.profile_id as string,
       closerCargo,
-      indicadorId: v.indicador_id,
+      indicadorId: indicadorDaVenda(slug, v),
       coCloserId: v.co_closer_id ?? null,
       mrr: Number(v.mrr),
       primeiroContrato: true,

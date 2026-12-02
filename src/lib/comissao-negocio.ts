@@ -227,9 +227,10 @@ export function percentuais(slug: string, venda: VendaParaComissao): { closer: n
 
 /**
  * Acrópole: vendas que a pessoa fez sozinha (pré-vendas e fechamento) e em que o Diretor manda pagar o % de SDR além do
- * de closer. Chave = negócio no CRM. Madrugão Lanches, Jorge Abudi (2026-12-01).
+ * de closer. Chave = negócio no CRM. Madrugão Lanches, Jorge Abudi (2026-12-01); Torque Ferramentas, gestão de tráfego,
+ * do próprio Diretor (2026-12-02): vale também na recorrência mensal.
  */
-export const VORP_SDR_E_CLOSER: ReadonlySet<string> = new Set(["ef42d0e1-41b8-4ec9-b71e-5b9dc912172b"]);
+export const VORP_SDR_E_CLOSER: ReadonlySet<string> = new Set(["ef42d0e1-41b8-4ec9-b71e-5b9dc912172b", "63a66866-5dea-42f9-a00f-43492b70a9b2"]);
 
 /** Quem leva o % de pré-vendas: o indicador da venda ou, nas vendas acima, quem fechou (pura). */
 export const indicadorDaVenda = (slug: string, v: { indicador_id?: string | null; profile_id: string | null; crm_deal_id?: string | null }) =>
