@@ -12,6 +12,8 @@ export type PessoaCompromisso = {
   id: string;
   nome: string;
   cargo: string;
+  /** Compromisso automático (closer da Acrópole): nada para lançar, então não é cobrado nem aparece como "não lançou". */
+  automatico?: boolean;
   /** Lançou o compromisso de hoje (algum indicador com meta). */
   lancou: boolean;
   faltou: boolean;
@@ -30,6 +32,73 @@ export type TimeCompromisso = {
   /** Atingimento médio de quem lançou (0 a 1); null = ninguém lançou. */
   atingimento: number | null;
 };
+
+/**
+ * Closer da Acrópole: o compromisso dele é automático (reuniões realizadas ÷ previstas do dia, pelo CRM), sem meta
+ * digitada, então não entra na cobrança de "não lançou" (pedido do Diretor, 2026-12-02).
+ */
+export const compromissoAutomatico = (slug: string, cargo: string) => slug === "vorp" && ["closer", "executivo"].includes(cargo);
+
+/** Quem tem compromisso automático entre os perfis dados. */
+export async function idsComCompromissoAutomatico(admin: SupabaseClient, ids: string[]): Promise<Set<string>> {
+  const { data } = await admin
+    .from("profile_negocios")
+    .select("profile_id, cargo, negocios!inner(slug, status)")
+    .in("cargo", ["closer", "executivo"])
+    .eq("negocios.slug", "vorp")
+    .eq("negocios.status", "ativo")
+    .in("profile_id", ids);
+  return new Set((data ?? []).map((l) => l.profile_id as string));
+}
+
+/**
+ * Regrava o realizado dos últimos dias a partir do CRM e das vendas (Acrópole e Match): o valor gravado só mudava quando a
+ * pessoa abria a própria tela. Roda ao fim da sincronização; só atualiza linhas que já existem e que mudaram (as metas
+ * ficam como estão). Retorna quantas linhas mudaram.
+ */
+export async function regravarRealizadoKpis(admin: SupabaseClient, negocio: { id: string; slug: string }, desde: string, ate: string): Promise<number> {
+  if (negocio.slug !== "vorp" && negocio.slug !== "matchsales") return 0;
+  const { data: rows } = await admin
+    .from("compromisso_kpis")
+    .select("profile_id, data, chave, realizado")
+    .eq("negocio_id", negocio.id)
+    .gte("data", desde)
+    .lte("data", ate)
+    .in("chave", ["reunioes_agendadas", "reunioes_realizadas", "recebido", "mrr"])
+    .limit(5000);
+  if (!rows || rows.length === 0) return 0;
+  const [{ data: mb }, { data: pf }, { data: au }, { data: perfis }, { data: vendas }] = await Promise.all([
+    admin.from("integracao_estado").select("valor").eq("chave", `pipefacil:${negocio.slug}:membros`).maybeSingle(),
+    admin.from("integracao_estado").select("valor").eq("chave", `pipefacil:${negocio.slug}:perfis`).maybeSingle(),
+    admin.from("integracao_estado").select("valor").eq("chave", `auditoria:${negocio.slug}`).maybeSingle(),
+    admin.from("profiles").select("id, full_name").in("id", Array.from(new Set(rows.map((r) => r.profile_id as string)))),
+    negocio.slug === "matchsales"
+      ? admin.from("vendas").select("profile_id, data, valor, mrr").eq("negocio_id", negocio.id).gte("data", desde).lte("data", ate).limit(20000)
+      : Promise.resolve({ data: [] as { profile_id: string; data: string; valor: number; mrr: number | null }[] }),
+  ]);
+  const nomesCrm = (mb?.valor as Record<string, string> | null) ?? {};
+  const mapaPerfis = (pf?.valor as Record<string, string> | null) ?? null;
+  const leads = ((au?.valor as AuditoriaGravada | null)?.leads ?? []) as LeadAuditoria[];
+  const nomeDoPerfil = new Map((perfis ?? []).map((p) => [p.id as string, p.full_name as string]));
+  let mudou = 0;
+  for (const r of rows) {
+    let novo: number | null = null;
+    if (r.chave === "reunioes_agendadas" || r.chave === "reunioes_realizadas") {
+      const usuario = usuarioCrmDoPerfil(mapaPerfis, nomesCrm, r.profile_id as string, nomeDoPerfil.get(r.profile_id as string) ?? "");
+      const nomeCrm = usuario ? nomesCrm[usuario] ?? null : null;
+      if (!nomeCrm || leads.length === 0) continue;
+      const x = reunioesDeHoje(leads, nomeCrm, r.data as string);
+      novo = r.chave === "reunioes_agendadas" ? x.agendadas : x.realizadas;
+    } else {
+      const minhas = (vendas ?? []).filter((v) => v.profile_id === r.profile_id && v.data === r.data);
+      novo = minhas.reduce((s, v) => s + Number((r.chave === "recebido" ? v.valor : v.mrr) ?? 0), 0);
+    }
+    if (novo === null || Math.abs(novo - Number(r.realizado)) < 1e-9) continue;
+    const { error } = await admin.from("compromisso_kpis").update({ realizado: novo, updated_at: new Date().toISOString() }).eq("profile_id", r.profile_id).eq("negocio_id", negocio.id).eq("data", r.data).eq("chave", r.chave);
+    if (!error) mudou += 1;
+  }
+  return mudou;
+}
 
 /** Cargos que fazem compromisso diário (o Head e os demais não entram na conta). */
 export const CARGOS_COMPROMISSO = ["executivo", "closer", "sdr", "bdr", "pre_vendas"];
@@ -109,12 +178,13 @@ export function montarTime(
   membros: { id: string; nome: string; cargo: string }[],
   kpisPorPessoa: Map<string, KpiPessoa[]>,
   faltaram: ReadonlySet<string>,
+  automaticos: ReadonlySet<string> = new Set(),
 ): TimeCompromisso {
   const pessoas: PessoaCompromisso[] = membros
     .map((m) => {
       const kpis = (kpisPorPessoa.get(m.id) ?? []).slice().sort((a, b) => a.label.localeCompare(b.label, "pt-BR"));
       const lancou = kpis.some((k) => k.meta > 0);
-      return { id: m.id, nome: m.nome, cargo: m.cargo, lancou, faltou: faltaram.has(m.id) && !lancou, kpis, atingimento: lancou ? atingimentoDaPessoa(kpis) : null };
+      return { id: m.id, nome: m.nome, cargo: m.cargo, automatico: automaticos.has(m.id) || undefined, lancou, faltou: faltaram.has(m.id) && !lancou, kpis, atingimento: lancou ? atingimentoDaPessoa(kpis) : null };
     })
     .sort((a, b) => Number(b.lancou) - Number(a.lancou) || (a.atingimento ?? 2) - (b.atingimento ?? 2) || a.nome.localeCompare(b.nome, "pt-BR"));
 
@@ -134,7 +204,7 @@ export function montarTime(
     .sort((a, b) => a.label.localeCompare(b.label, "pt-BR"));
 
   const quemLancou = pessoas.filter((p) => p.lancou && p.atingimento !== null);
-  const esperados = pessoas.filter((p) => !p.faltou).length;
+  const esperados = pessoas.filter((p) => !p.faltou && !p.automatico).length;
   return {
     slug,
     nome,
@@ -234,7 +304,8 @@ export async function buscarCompromissosDosTimes(admin: SupabaseClient, hoje: st
       );
     }
 
-    resultado.push(montarTime(n.slug, n.equipe_nome || n.nome, membros, kpisPor, faltaram));
+    const automaticos = new Set(membros.filter((m) => compromissoAutomatico(n.slug as string, m.cargo)).map((m) => m.id));
+    resultado.push(montarTime(n.slug, n.equipe_nome || n.nome, membros, kpisPor, faltaram, automaticos));
   }
   return resultado;
 }

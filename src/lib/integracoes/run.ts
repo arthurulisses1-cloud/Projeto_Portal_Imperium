@@ -8,7 +8,8 @@ import { CANAIS_OCASIONAIS, CRM_POR_NEGOCIO, INICIO_HISTORICO, INICIO_REALIZADO,
 import { buscarLigacoesDoDia, contarAlosConexoes, contarPorPessoa, tentativasPorPessoa } from "./tresc";
 import { Pipefacil, type AtividadePipefacil, type DealPipefacil } from "./pipefacil";
 import { montarPerdidos } from "@/lib/perdidos";
-import { calcularFunilUnico, contarPorDia, creditarPessoas, detalharVisoes, etapaBase, montarFollow, rankingPreVendas, vendasGanhas, type DealCrm, type EventoCrm } from "./realizado";
+import { regravarRealizadoKpis } from "@/lib/compromisso-time";
+import { calcularFunilUnico, contarPorDia, creditarPessoas, dataBR, detalharVisoes, etapaBase, montarFollow, rankingPreVendas, vendasGanhas, type DealCrm, type EventoCrm } from "./realizado";
 import { ETAPAS_COM_LISTA } from "./leads-funil";
 import { montarAuditoria } from "./auditoria";
 import { identidadesDosDeals } from "./contatos";
@@ -451,6 +452,16 @@ async function syncCrm(supabase: SupabaseClient, slug: string, negocioId: string
   }
   let vendas: Resultado = { ganhas: ganhas.length, criadas: 0, atualizadas: 0, removidas: 0, semVinculo: [] as string[] };
   if (opts.criarVendas && !simular) vendas = await sincronizarVendas(supabase, api, negocioId, ganhas, cfg.emailsAlternativos, slug);
+  // O realizado do compromisso (reuniões, recebido, MRR) acompanha o CRM: regrava os últimos dias, sem depender de a pessoa abrir a tela.
+  if (!simular && !cfg.funilUnico) {
+    try {
+      const desdeCompromisso = dataBR(new Date(Date.now() - 10 * 86400000).toISOString());
+      const n = await regravarRealizadoKpis(supabase, { id: negocioId, slug }, desdeCompromisso, dataBR(new Date().toISOString()));
+      if (n > 0) console.log(`compromisso (${slug}): ${n} linhas de realizado regravadas`);
+    } catch (e) {
+      console.error(`regravar realizado do compromisso (${slug}) falhou:`, e);
+    }
+  }
 
   const semCanal = linhasDeals.filter((d) => !d.canal).length;
   return {

@@ -17,6 +17,14 @@ function Barra({ valor, cor }: { valor: number | null; cor: string }) {
 }
 
 function Pessoa({ p, cor }: { p: TimeCompromisso["pessoas"][number]; cor: string }) {
+  if (!p.lancou && p.automatico) {
+    return (
+      <li className="flex items-baseline justify-between gap-2 py-1 text-xs">
+        <span className="truncate text-stone-400">{p.nome}</span>
+        <span className="text-stone-500">automático</span>
+      </li>
+    );
+  }
   if (!p.lancou) {
     return (
       <li className="flex items-baseline justify-between gap-2 py-1 text-xs">

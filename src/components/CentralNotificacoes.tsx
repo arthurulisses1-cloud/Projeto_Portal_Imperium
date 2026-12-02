@@ -8,6 +8,7 @@ import { FUNNEL_STAGES, FUNNEL_LABELS, type FunilEtapa } from "@/lib/funil";
 import { hojeBR, amanhaBR, paraDataUTC, ehFimDeSemana, ultimoDiaUtilAntes } from "@/lib/data-br";
 import { buscarSubidos, contarPorPessoa } from "@/lib/subidos";
 import { DISPENSADOS_COMPROMISSO } from "@/lib/acessos-especiais";
+import { idsComCompromissoAutomatico } from "@/lib/compromisso-time";
 import { buscarFeedbacksMes, type AlvoFeedback } from "@/lib/feedback-mes";
 import FeedbackMes, { type ItemFeedback } from "@/components/FeedbackMes";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -195,11 +196,13 @@ export default async function CentralNotificacoes({
   // Quem já foi marcado como falta hoje não "esqueceu" de lançar — não faz
   // sentido cobrar compromisso de quem tá ausente.
   const faltouHoje = new Set((compromissosHoje ?? []).filter((c) => c.falta).map((c) => c.profile_id));
+  // Closer da Acrópole tem compromisso automático: não há o que lançar.
+  const automaticosHoje = ids.length ? await idsComCompromissoAutomatico(createAdminClient(), ids) : new Set<string>();
   // Sábado e domingo não têm compromisso diário — não cobra (pedido do
   // Diretor, 2026-09-07).
   const naoLancaram = ehFimDeSemana(hoje)
     ? []
-    : (pessoas ?? []).filter((p) => !lancouHoje.has(p.id) && !faltouHoje.has(p.id) && !DISPENSADOS_COMPROMISSO.has(p.id));
+    : (pessoas ?? []).filter((p) => !lancouHoje.has(p.id) && !faltouHoje.has(p.id) && !DISPENSADOS_COMPROMISSO.has(p.id) && !automaticosHoje.has(p.id));
 
   // Compromisso do dia — pedido do Diretor, 2026-09-11: SDR vê o próprio;
   // Closer vê o próprio + o da Tribo; Líder vê o do Exército inteiro. Só o
