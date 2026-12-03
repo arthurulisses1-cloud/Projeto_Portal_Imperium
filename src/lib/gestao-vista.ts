@@ -7,8 +7,7 @@ import { buscarPaceNegocios, limitesDoMes } from "@/lib/pace-negocio";
 import { buscarPainelFinance } from "@/lib/finance-time";
 import { buscarPainelHead } from "@/lib/head-negocio";
 import { buscarPainelNegocios, type LinhaPainelNegocio } from "@/lib/negocio-painel";
-import { CRM_POR_NEGOCIO } from "@/lib/integracoes/config";
-import type { PerdidosGravados } from "@/lib/perdidos";
+import { invalidasPorPerfil, lerPerdidosEnergy, perfilDoNomeCrm } from "@/lib/perfil-crm";
 
 export type UnidadeVista = "num" | "reais" | "kwh";
 
@@ -105,48 +104,7 @@ export async function buscarConsolidadoVista(admin: SupabaseClient, slugs: reado
 
 export const NEGOCIOS_DA_VISTA = ["vorp-energy", "vorp-finance", "matchsales", "vorp"] as const;
 
-const semAcento = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase();
-
-/**
- * Perfil do portal de um nome do CRM (ex.: "Fernando César F. Honorato"): nome igual ou, se não houver, o único perfil que
- * tem o primeiro e o último nome do CRM (pura). null = não achou ou ficou ambíguo.
- */
-export function perfilDoNomeCrm(nomeCrm: string, perfis: { id: string; nome: string }[]): { id: string; nome: string } | null {
-  const alvo = semAcento(nomeCrm);
-  const igual = perfis.find((p) => semAcento(p.nome) === alvo);
-  if (igual) return igual;
-  const tokens = alvo.split(" ").filter(Boolean);
-  const primeiro = tokens[0];
-  const ultimo = tokens[tokens.length - 1];
-  if (!primeiro) return null;
-  const candidatos = perfis.filter((p) => {
-    const t = semAcento(p.nome).split(" ").filter(Boolean);
-    return t.includes(primeiro) && (tokens.length === 1 || t.includes(ultimo));
-  });
-  if (candidatos.length === 1) return candidatos[0];
-  if (candidatos.length > 1) return null;
-  // O nome do CRM pode ser mais completo que o do perfil ("Silvio de Azevedo Rocha Filho" x "Silvio de Azevedo").
-  const contidos = perfis.filter((p) => {
-    const t = semAcento(p.nome).split(" ").filter(Boolean);
-    return t.length >= 2 && t.every((x) => tokens.includes(x));
-  });
-  return contidos.length === 1 ? contidos[0] : null;
-}
-
-/**
- * Contas inválidas do Energy: leads perdidos no mês por um dos motivos de conta inviável (consumo baixo, baixa renda, projeto
- * solar…), que o time manda direto para a perda em vez de subir a conta. Contadas por perfil do responsável (pura).
- */
-export function invalidasPorPerfil(leads: { motivo: string | null; responsavel: string | null; perdidoEm: string }[], mes: string, motivos: readonly string[], perfis: { id: string; nome: string }[]): Map<string, number> {
-  const inviaveis = new Set(motivos.map(semAcento));
-  const out = new Map<string, number>();
-  for (const l of leads) {
-    if (!l.perdidoEm.startsWith(mes) || !l.motivo || !inviaveis.has(semAcento(l.motivo)) || !l.responsavel) continue;
-    const p = perfilDoNomeCrm(l.responsavel, perfis);
-    if (p) out.set(p.id, (out.get(p.id) ?? 0) + 1);
-  }
-  return out;
-}
+export { invalidasPorPerfil, perfilDoNomeCrm };
 
 /** Maiores valores primeiro, sem zeros, limitado a `n` (pura). */
 export function topN(itens: { nome: string; avatar: string | null; valor: number }[], n = 5): TopVista["itens"] {
@@ -159,9 +117,9 @@ export function topN(itens: { nome: string; avatar: string | null; valor: number
 export async function buscarQuadroVista(admin: SupabaseClient, slug: string, ctx: { ano: number; mes: number; hoje: string }): Promise<QuadroVista | null> {
   const { data: negocio } = await admin.from("negocios").select("id, slug, nome, equipe_nome, equipe_bandeira").eq("slug", slug).maybeSingle();
   if (!negocio) return null;
-  const [times, { data: perfis }] = await Promise.all([buscarCompromissosDosTimes(admin, ctx.hoje), admin.from("profiles").select("id, full_name, avatar_url, role, ativo")]);
+  const [times, { data: perfis }] = await Promise.all([buscarCompromissosDosTimes(admin, ctx.hoje), admin.from("profiles").select("id, full_name, avatar_url, role, ativo, nomes_planilha")]);
   const avatarPorId = new Map((perfis ?? []).map((p) => [p.id as string, (p.avatar_url as string | null) ?? null]));
-  const todosPerfis = (perfis ?? []).map((p) => ({ id: p.id as string, nome: p.full_name as string }));
+  const todosPerfis = (perfis ?? []).map((p) => ({ id: p.id as string, nome: p.full_name as string, apelidos: (p.nomes_planilha as string[] | null) ?? [] }));
   const avatar = (id: string) => avatarPorId.get(id) ?? null;
 
   const time = times.find((t) => t.slug === slug);
@@ -191,10 +149,9 @@ export async function buscarQuadroVista(admin: SupabaseClient, slug: string, ctx
     const painel = await buscarPainelEnergia(admin, ctx, { incluirHead: true });
     // Válidas = contas que subiram na Sunne. Inválidas = as que o time viu que não serviam e mandou direto para a perda no
     // Pipefácil (motivos de conta inviável); somadas, são as contas subidas.
-    const { data: perdidos } = await admin.from("integracao_estado").select("valor").eq("chave", "perdidos:vorp-energy").maybeSingle();
+    const { leads: perdidos, motivos } = await lerPerdidosEnergy(admin);
     const mesChave = `${ctx.ano}-${String(ctx.mes).padStart(2, "0")}`;
-    const motivos = CRM_POR_NEGOCIO["vorp-energy"]?.funilUnico?.contaPorPerda?.motivos ?? [];
-    const invalidas = invalidasPorPerfil(((perdidos?.valor as PerdidosGravados | null)?.leads ?? []), mesChave, motivos, todosPerfis);
+    const invalidas = invalidasPorPerfil(perdidos, mesChave, motivos, todosPerfis);
     quadro.contas = painel.pessoas
       .map((p) => {
         const validas = p.funil.subidas;

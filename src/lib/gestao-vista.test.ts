@@ -31,6 +31,21 @@ describe("gestão à vista", () => {
     ).get("5")).toBe(2);
   });
 
+  it("reconhece o responsável que o Pipefácil mostra como e-mail, pelo apelido do perfil, e conta as inválidas do dia", () => {
+    const com = [...perfis, { id: "6", nome: "Alexander Marcelo", apelidos: ["Alexander Marcelo", "Alexander Silveira"] }, { id: "7", nome: "Alexander Souza" }];
+    expect(perfilDoNomeCrm("alexander.silveira@sunne.com.br", com)?.id).toBe("6");
+    expect(perfilDoNomeCrm("Alexander Silveira", com)?.id).toBe("6");
+    expect(perfilDoNomeCrm("alexander", com)).toBeNull(); // ambíguo entre dois perfis
+    expect(perfilDoNomeCrm("desconhecido.fulano@sunne.com.br", com)).toBeNull();
+    const leads = [
+      { motivo: "Baixa Renda", responsavel: "alexander.silveira@sunne.com.br", perdidoEm: "2026-12-03" },
+      { motivo: "Baixa Renda", responsavel: "alexander.silveira@sunne.com.br", perdidoEm: "2026-12-03" },
+      { motivo: "Baixa Renda", responsavel: "alexander.silveira@sunne.com.br", perdidoEm: "2026-12-02" },
+    ];
+    expect(invalidasPorPerfil(leads, "2026-12-03", ["Baixa Renda"], com).get("6")).toBe(2);
+    expect(invalidasPorPerfil(leads, "2026-12", ["Baixa Renda"], com).get("6")).toBe(3);
+  });
+
   it("top: maiores primeiro, sem zeros, limitado", () => {
     const itens = [
       { nome: "B", avatar: null, valor: 3 },
