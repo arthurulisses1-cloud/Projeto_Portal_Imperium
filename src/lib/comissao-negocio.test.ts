@@ -68,6 +68,21 @@ describe("comissaoDaVenda", () => {
     expect(d.find((x) => x.beneficiarioId === "c")?.valor).toBeCloseTo(800);
     for (const id of ["p", "h", "d"]) expect(d.find((x) => x.beneficiarioId === id)?.valor).toBeCloseTo(400);
   });
+  it("Finance com Head fechando e SDR de outra BU: mesmo padrão de executivo (Head closer+gestão, SDR e Diretor 1/3 da liderança)", () => {
+    // Caso Fernando/Arthur Barbosa (2026-12-03): margem 3.000, comissão 4.000 -> deságio 1.000
+    const v = { ...base, valor: 4000, valorCliente: 50000, closerId: "h", closerCargo: "head", indicadorId: "s" };
+    const l = comissaoDaVenda("vorp-finance", v, { ...ctx, membrosIds: new Set(["h"]) });
+    const por = (id: string) => l.filter((x) => x.beneficiarioId === id).reduce((s, x) => s + x.valor, 0);
+    expect(por("s")).toBeCloseTo(150 + 100); // 5% da margem + 10% do deságio
+    expect(por("h")).toBeCloseTo(450 + 300); // closer 10% + gestão 5% da margem; 20% + 10% do deságio
+    expect(por("d")).toBeCloseTo(150 + 100);
+  });
+  it("Finance com Head fechando e SDR do próprio time: segue 15/10 sem divisão", () => {
+    const v = { ...base, valor: 6000, valorCliente: 100000, closerId: "h", closerCargo: "head", indicadorId: "s" };
+    const l = comissaoDaVenda("vorp-finance", v, { ...ctx, membrosIds: new Set(["h", "s"]) });
+    expect(l.find((x) => x.beneficiarioId === "s")).toBeUndefined();
+    expect(l.find((x) => x.beneficiarioId === "h")?.valor).toBeCloseTo(900);
+  });
   it("Finance: SDR do próprio time não divide a liderança", () => {
     const v = { ...base, valor: 6000, valorCliente: 100000, closerId: "c", indicadorId: "s" };
     const l = comissaoDaVenda("vorp-finance", v, { ...ctx, membrosIds: new Set(["c", "h", "s"]) });
