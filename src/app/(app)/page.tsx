@@ -72,6 +72,10 @@ export default async function MuralPage({
   // importantes pra elas". Recorte por pessoa (não por papel/área), então
   // não interfere em nenhum outro Analista.
   const isAcademyRh = ACADEMY_RH.some((p) => p.id === meId);
+  // Todo Analista vê o Mural como o Diretor (pedido do Diretor, 2026-12-03): quadrantes dos negócios, Mural do Head de cada
+  // negócio e compromisso do dia dos times. Fica de fora o RH da Academy, que tem o Mural próprio acima. A meta da firma e as
+  // comissões seguem só para quem tem a área "financeiro" liberada.
+  const muralComoDiretor = visaoExecutiva || (meRole === "analista" && !isAcademyRh);
   const aulasCobrancaRh = isAcademyRh ? await buscarAulasCobranca(supabase) : null;
 
   const { data: profile } = await supabase
@@ -248,12 +252,12 @@ export default async function MuralPage({
 
   // Multinegócio: painel de 4 quadrantes (recebido x meta) logo no topo, só pra
   // quem enxerga $ da firma. Se a migration ainda não rodou, vem vazio e some.
-  const verPainelNegocios = meRole === "diretor" || meRole === "investidor" || analistaFinanceiroLiberado || visaoExecutiva;
+  const verPainelNegocios = meRole === "diretor" || meRole === "investidor" || analistaFinanceiroLiberado || muralComoDiretor;
   const painelNegocios = verPainelNegocios ? await buscarPainelNegocios(supabase, ano, mes) : [];
 
   // Diretor: o compromisso do dia de cada time, consolidado (4 quadros).
   let compromissosTimes: Awaited<ReturnType<typeof buscarCompromissosDosTimes>> = [];
-  if (meRole === "diretor" || visaoExecutiva) {
+  if (meRole === "diretor" || muralComoDiretor) {
     try {
       compromissosTimes = await buscarCompromissosDosTimes(createAdminClient(), hoje);
     } catch (e) {
@@ -267,7 +271,7 @@ export default async function MuralPage({
   // Executivo de um negócio: a primeira coisa do Mural é a meta individual, onde deveria estar (pace) e onde está.
   let metaExecutivo: React.ReactNode = null;
   // Diretor: escolhe um negócio e vê o Mural do Head dele (reuniões do dia, pace, time), logo abaixo dos quadrantes dos negócios.
-  const negociosDoHead = meRole === "diretor" || meRole === "investidor" || visaoExecutiva ? painelNegocios.filter((l) => l.status === "ativo") : [];
+  const negociosDoHead = meRole === "diretor" || meRole === "investidor" || muralComoDiretor ? painelNegocios.filter((l) => l.status === "ativo") : [];
   const negocioDoHead = negociosDoHead.find((l) => l.slug === searchParams.negocio) ?? null;
   let visaoDoHead: React.ReactNode = null;
   if (negocioDoHead) {
@@ -530,7 +534,7 @@ export default async function MuralPage({
       {visaoDoHead}
       {metaExecutivo}
       {/* O Diretor não vê o resumo de tarefas em aberto no Mural (pedido em 2026-11-19); as tarefas seguem na aba Tarefas. */}
-      {(meRole === "lider" || meRole === "closer" || meRole === "sdr" || (meRole === "analista" && !visaoExecutiva)) && (
+      {(meRole === "lider" || meRole === "closer" || meRole === "sdr" || (meRole === "analista" && !muralComoDiretor)) && (
         <TarefasMuralWidget userId={meId} />
       )}
 
