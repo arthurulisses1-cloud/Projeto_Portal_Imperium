@@ -73,8 +73,8 @@ export default async function MuralPage({
   // não interfere em nenhum outro Analista.
   const isAcademyRh = ACADEMY_RH.some((p) => p.id === meId);
   // Todo Analista vê o Mural como o Diretor (pedido do Diretor, 2026-12-03): quadrantes dos negócios, Mural do Head de cada
-  // negócio e compromisso do dia dos times. Fica de fora o RH da Academy, que tem o Mural próprio acima. A meta da firma e as
-  // comissões seguem só para quem tem a área "financeiro" liberada.
+  // negócio e compromisso do dia dos times. Fica de fora o RH da Academy, que tem o Mural próprio acima. A meta da firma também. A área
+  // "financeiro" do Analista libera só a visão das comissões.
   const muralComoDiretor = visaoExecutiva || (meRole === "analista" && !isAcademyRh);
   const aulasCobrancaRh = isAcademyRh ? await buscarAulasCobranca(supabase) : null;
 
@@ -200,7 +200,7 @@ export default async function MuralPage({
   // que SDR/Closer/Líder já tinham no Mural, só que no nível da firma inteira.
   let metaFirma = 0;
   let pagoFirmaMes = 0;
-  if (meRole === "diretor" || meRole === "investidor" || analistaFinanceiroLiberado) {
+  if (meRole === "diretor" || meRole === "investidor" || analistaFinanceiroLiberado || muralComoDiretor) {
     [metaFirma, pagoFirmaMes] = await Promise.all([
       buscarMetaFirma(supabase, { ano, mes }),
       buscarProducaoPagaFirma(supabase, inicioMes, fimMesExclusivo),
@@ -577,7 +577,7 @@ export default async function MuralPage({
         </Card>
       )}
 
-      {MATRI_ANTIGO_ATIVO && (meRole === "diretor" || meRole === "investidor" || analistaFinanceiroLiberado) && metaFirma > 0 && (
+      {MATRI_ANTIGO_ATIVO && (meRole === "diretor" || meRole === "investidor" || analistaFinanceiroLiberado || muralComoDiretor) && metaFirma > 0 && (
         <Card title={`Meta ${mesEhAtual ? "do mês" : `de ${MESES[mes - 1]}/${ano}`} · Firma`}>
           <BarraMeta realizado={pagoFirmaMes} meta={metaFirma} mesFechado={!mesEhAtual} />
         </Card>
