@@ -68,14 +68,19 @@ describe("comissaoDaVenda", () => {
     expect(d.find((x) => x.beneficiarioId === "c")?.valor).toBeCloseTo(800);
     for (const id of ["p", "h", "d"]) expect(d.find((x) => x.beneficiarioId === id)?.valor).toBeCloseTo(400);
   });
-  it("Finance com Head fechando e SDR de outra BU: mesmo padrão de executivo (Head closer+gestão, SDR e Diretor 1/3 da liderança)", () => {
+  it("Finance com Head fechando e SDR de outra BU: SDR 10%; closer + gestão (15%) divididos ao meio entre Head e Diretor", () => {
     // Caso Fernando/Arthur Barbosa (2026-12-03): margem 3.000, comissão 4.000 -> deságio 1.000
     const v = { ...base, valor: 4000, valorCliente: 50000, closerId: "h", closerCargo: "head", indicadorId: "s" };
     const l = comissaoDaVenda("vorp-finance", v, { ...ctx, membrosIds: new Set(["h"]) });
-    const por = (id: string) => l.filter((x) => x.beneficiarioId === id).reduce((s, x) => s + x.valor, 0);
-    expect(por("s")).toBeCloseTo(150 + 100); // 5% da margem + 10% do deságio
-    expect(por("h")).toBeCloseTo(450 + 300); // closer 10% + gestão 5% da margem; 20% + 10% do deságio
-    expect(por("d")).toBeCloseTo(150 + 100);
+    const por = (id: string, tipo: string) => l.filter((x) => x.beneficiarioId === id && x.tipo === tipo).reduce((s, x) => s + x.valor, 0);
+    expect(por("s", "base")).toBeCloseTo(300);
+    expect(por("s", "desagio")).toBeCloseTo(100);
+    expect(por("h", "base")).toBeCloseTo(225); // 7,5%
+    expect(por("h", "desagio")).toBeCloseTo(75);
+    expect(por("d", "base")).toBeCloseTo(225);
+    expect(por("d", "desagio")).toBeCloseTo(75);
+    expect(l.find((x) => x.beneficiarioId === "s")?.papel).toBe("sdr");
+    expect(soma(l)).toBeCloseTo(1000); // 25% de 4.000
   });
   it("Finance com Head fechando e SDR do próprio time: segue 15/10 sem divisão", () => {
     const v = { ...base, valor: 6000, valorCliente: 100000, closerId: "h", closerCargo: "head", indicadorId: "s" };

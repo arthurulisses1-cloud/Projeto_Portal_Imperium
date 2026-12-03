@@ -352,13 +352,18 @@ function comissaoFinance(venda: VendaParaComissao, ctx: ContextoNegocio): LinhaC
     }
     return linhas;
   }
-  // Participante de outra BU (SDR/indicador que não é do Finance), em fundo que não é o do Matri: a parte da liderança é
-  // dividida em 3. Vale também quando o Head é quem fecha: ele leva o closer + a parte de Head, o participante e o
-  // Diretor levam uma parte cada (decisão do Diretor, 2026-12-03: mesmo padrão de uma venda de executivo).
+  // Participante de outra BU (SDR/indicador que não é do Finance), em fundo que não é o do Matri.
   const participante = venda.indicadorId && venda.indicadorId !== venda.closerId && !ctx.membrosIds?.has(venda.indicadorId) ? venda.indicadorId : null;
   const aplicar = (base: number, tipo: "base" | "desagio") => {
     const t = FINANCE[tipo];
-    if (liderVendendo && !participante) {
+    if (liderVendendo && participante) {
+      // Head fecha e o SDR é de outra BU (decisão do Diretor, 2026-12-03): o SDR leva 10% como o SDR do Finance; o
+      // closer + a gestão (10 + 5) são somados e divididos ao meio entre o Head e o Diretor (7,5 cada). Vale na margem e no deságio.
+      add(participante, "sdr", FINANCE_FUNDO_MATRI.sdr, base, tipo);
+      const metade = (FINANCE_FUNDO_MATRI.closer + FINANCE_FUNDO_MATRI.diretor) / 2;
+      add(venda.closerId, "closer", metade, base, tipo);
+      add(ctx.diretorId, "diretor", metade, base, tipo);
+    } else if (liderVendendo) {
       add(venda.closerId, "closer", t.liderVendendo.lider, base, tipo);
       add(ctx.diretorId, "diretor", t.liderVendendo.diretor, base, tipo);
     } else {
