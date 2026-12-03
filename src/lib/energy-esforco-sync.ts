@@ -4,7 +4,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { lerAssinaturasDosDias, lerRedeSunne, vendedoresSunne } from "@/lib/sunne";
 import { realizadoDoDia, SLUG_ENERGY } from "@/lib/energy-time";
-import { invalidasPorPerfil, lerPerdidosEnergy } from "@/lib/perfil-crm";
+import { contasPipefacilEmCache, contasPipefacilPorPessoa } from "@/lib/energy-pipefacil";
 
 const diaAnterior = (iso: string, n: number) => new Date(Date.parse(iso + "T12:00:00Z") - n * 86400000).toISOString().slice(0, 10);
 
@@ -25,8 +25,7 @@ export async function reconciliarEsforcoEnergy(admin: SupabaseClient, hoje: stri
   if (!kpis || kpis.length === 0) return 0;
 
   const [rede, { data: perfis }] = await Promise.all([lerRedeSunne(), admin.from("profiles").select("id, full_name, nomes_planilha").eq("ativo", true)]);
-  const perdidos = await lerPerdidosEnergy(admin).catch(() => ({ leads: [], motivos: [] }));
-  const perfisCrm = (perfis ?? []).map((p) => ({ id: p.id as string, nome: p.full_name as string, apelidos: (p.nomes_planilha as string[] | null) ?? [] }));
+  const pipefacil = await contasPipefacilEmCache().catch(() => []);
   const orgsPor = new Map<string, Set<string>>();
   for (const [orgId, v] of Array.from(vendedoresSunne(rede.organizacoes, perfis ?? []))) {
     if (!v.profileId) continue;
@@ -55,8 +54,8 @@ export async function reconciliarEsforcoEnergy(admin: SupabaseClient, hoje: stri
       const porOrg = assinaturas?.get(dia);
       if (porOrg) certo = Array.from(orgs).reduce((s, o) => s + (k.chave === "assinaturas" ? porOrg.get(o)?.qtd ?? 0 : porOrg.get(o)?.kwh ?? 0), 0);
     } else {
-      // Soma as contas inviáveis que o time mandou direto para a perda naquele dia (mesma regra do compromisso de hoje).
-      certo = realizadoDoDia(rede.deals, orgs, dia).contasSubidas + (invalidasPorPerfil(perdidos.leads, dia, perdidos.motivos, perfisCrm).get(k.profile_id as string) ?? 0);
+      // Soma as contas do Inside Sales (Conta Coletada e inviáveis perdidas) que a Sunne não conta, como no compromisso de hoje.
+      certo = realizadoDoDia(rede.deals, orgs, dia).contasSubidas + (contasPipefacilPorPessoa(pipefacil, rede.deals, dia).get(k.profile_id as string)?.total ?? 0);
     }
     if (certo === null || Number(k.realizado) === certo) continue;
     const { error } = await admin.from("compromisso_kpis").update({ realizado: certo }).eq("id", k.id);

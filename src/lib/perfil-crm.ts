@@ -1,8 +1,5 @@
-// Quem é, no portal, o nome (ou e-mail) que o CRM guarda como responsável, e as contas inválidas do Energy por pessoa.
-// Fica à parte da gestão à vista para o compromisso individual e a reconciliação do Energy usarem a mesma regra.
-import type { SupabaseClient } from "@supabase/supabase-js";
-import { CRM_POR_NEGOCIO } from "@/lib/integracoes/config";
-import type { PerdidosGravados } from "@/lib/perdidos";
+// Quem é, no portal, o nome (ou e-mail) que o CRM guarda como responsável,.
+// Fica à parte da gestão à vista.
 
 export const semAcento = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase();
 
@@ -40,26 +37,4 @@ export function perfilDoNomeCrm(nomeCrm: string, perfis: PerfilCrm[]): { id: str
     return t.length >= 2 && t.every((x) => tokens.includes(x));
   });
   return contidos.length > 0 ? unico(contidos) : null;
-}
-
-/**
- * Contas inválidas do Energy: leads perdidos por um dos motivos de conta inviável (consumo baixo, baixa renda, projeto solar…),
- * que o time manda direto para a perda em vez de subir a conta. Contadas por perfil do responsável (pura). `periodo` é um
- * prefixo de data: "2026-12" para o mês, "2026-12-03" para o dia.
- */
-export function invalidasPorPerfil(leads: { motivo: string | null; responsavel: string | null; perdidoEm: string }[], periodo: string, motivos: readonly string[], perfis: PerfilCrm[]): Map<string, number> {
-  const inviaveis = new Set(motivos.map(semAcento));
-  const out = new Map<string, number>();
-  for (const l of leads) {
-    if (!l.perdidoEm.startsWith(periodo) || !l.motivo || !inviaveis.has(semAcento(l.motivo)) || !l.responsavel) continue;
-    const p = perfilDoNomeCrm(l.responsavel, perfis);
-    if (p) out.set(p.id, (out.get(p.id) ?? 0) + 1);
-  }
-  return out;
-}
-
-/** Leitura dos perdidos do Energy e dos motivos de conta inviável, para somar às contas subidas. */
-export async function lerPerdidosEnergy(admin: SupabaseClient): Promise<{ leads: PerdidosGravados["leads"]; motivos: string[] }> {
-  const { data } = await admin.from("integracao_estado").select("valor").eq("chave", "perdidos:vorp-energy").maybeSingle();
-  return { leads: ((data?.valor as PerdidosGravados | null)?.leads ?? []), motivos: CRM_POR_NEGOCIO["vorp-energy"]?.funilUnico?.contaPorPerda?.motivos ?? [] };
 }

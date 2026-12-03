@@ -10,7 +10,7 @@ import { metaForecast, metaKwhForecast } from "@/lib/forecast-negocios";
 import { calcularPace, type PaceCalculado } from "@/lib/pace-negocio";
 import { percentuais } from "@/lib/comissao-negocio";
 import { PCT_VORP_PRIMEIRA_FATURA, pctVorpPrimeiraFatura, primeiraFaturaSunne } from "@/lib/energy-canais";
-import { invalidasPorPerfil, lerPerdidosEnergy } from "@/lib/perfil-crm";
+import { contasPipefacilEmCache, contasPipefacilPorPessoa } from "@/lib/energy-pipefacil";
 import { PRODUTO_KWH, alcanceDoNegocio, assinaturasDoDiaEmCache, redeSunneEmCache, vendedoresSunne, type SunneDeal } from "@/lib/sunne";
 
 export const SLUG_ENERGY = "vorp-energy";
@@ -322,14 +322,13 @@ export type CompromissoEnergiaDia = {
 
 /** Realizado de hoje de um vendedor do Energy: contas subidas, assinaturas e kWh gerado, direto da Sunne. */
 export async function buscarCompromissoEnergia(supabase: SupabaseClient, profileId: string, hoje: string): Promise<CompromissoEnergiaDia> {
-  const [rede, { data: perfis }, perdidos] = await Promise.all([redeSunneEmCache(), supabase.from("profiles").select("id, full_name, nomes_planilha").eq("ativo", true), lerPerdidosEnergy(supabase).catch(() => ({ leads: [], motivos: [] }))]);
+  const [rede, { data: perfis }, pipefacil] = await Promise.all([redeSunneEmCache(), supabase.from("profiles").select("id, full_name, nomes_planilha").eq("ativo", true), contasPipefacilEmCache().catch(() => [])]);
   const vendedores = vendedoresSunne(rede.organizacoes, perfis ?? []);
   const orgs = new Set<string>();
   for (const [orgId, v] of Array.from(vendedores)) if (v.profileId === profileId) orgs.add(orgId);
   const base = realizadoDoDia(rede.deals, orgs, hoje);
-  // Conta inviável mandada direto para a perda no Pipefácil (baixa renda, consumo baixo…) conta como conta subida no dia da perda.
-  const invalidas = invalidasPorPerfil(perdidos.leads, hoje, perdidos.motivos, (perfis ?? []).map((p) => ({ id: p.id as string, nome: p.full_name as string, apelidos: (p.nomes_planilha as string[] | null) ?? [] }))).get(profileId) ?? 0;
-  base.contasSubidas += invalidas;
+  // Lead do Inside Sales em Conta Coletada (ou conta inviável mandada direto para a perda) é conta do responsável, mesmo sem a conta na Sunne.
+  base.contasSubidas += contasPipefacilPorPessoa(pipefacil, rede.deals, hoje).get(profileId)?.total ?? 0;
   let assinaturas: number | null = null;
   let kwh: number | null = null;
   try {

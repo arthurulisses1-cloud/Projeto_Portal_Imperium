@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { invalidasPorPerfil, perfilDoNomeCrm, somarKpis, topN } from "@/lib/gestao-vista";
+import { perfilDoNomeCrm, somarKpis, topN } from "@/lib/gestao-vista";
 
 const perfis = [
   { id: "1", nome: "Fernando César Félix Honorato" },
@@ -17,33 +17,14 @@ describe("gestão à vista", () => {
     expect(perfilDoNomeCrm("Leonardo", perfis)).toBeNull(); // ambíguo
     expect(perfilDoNomeCrm("Ninguém Conhecido", perfis)).toBeNull();
     expect(perfilDoNomeCrm("Arthur Ulisses Junior", perfis)?.id).toBe("5"); // nome do CRM mais completo
-    expect(invalidasPorPerfil(
-      [
-        { motivo: "Baixa renda", responsavel: "Arthur Ulisses", perdidoEm: "2026-12-01" },
-        { motivo: "Consumo baixo", responsavel: "Arthur Ulisses Junior", perdidoEm: "2026-12-02" },
-        { motivo: "Fora do perfil", responsavel: "Arthur Ulisses", perdidoEm: "2026-12-02" },
-        { motivo: "Baixa renda", responsavel: "Arthur Ulisses", perdidoEm: "2026-11-30" },
-        { motivo: "Baixa renda", responsavel: null, perdidoEm: "2026-12-02" },
-      ],
-      "2026-12",
-      ["Consumo baixo", "Baixa Renda"],
-      perfis,
-    ).get("5")).toBe(2);
   });
 
-  it("reconhece o responsável que o Pipefácil mostra como e-mail, pelo apelido do perfil, e conta as inválidas do dia", () => {
+  it("reconhece o responsável que o Pipefácil mostra como e-mail, pelo apelido do perfil, ", () => {
     const com = [...perfis, { id: "6", nome: "Alexander Marcelo", apelidos: ["Alexander Marcelo", "Alexander Silveira"] }, { id: "7", nome: "Alexander Souza" }];
     expect(perfilDoNomeCrm("alexander.silveira@sunne.com.br", com)?.id).toBe("6");
     expect(perfilDoNomeCrm("Alexander Silveira", com)?.id).toBe("6");
     expect(perfilDoNomeCrm("alexander", com)).toBeNull(); // ambíguo entre dois perfis
     expect(perfilDoNomeCrm("desconhecido.fulano@sunne.com.br", com)).toBeNull();
-    const leads = [
-      { motivo: "Baixa Renda", responsavel: "alexander.silveira@sunne.com.br", perdidoEm: "2026-12-03" },
-      { motivo: "Baixa Renda", responsavel: "alexander.silveira@sunne.com.br", perdidoEm: "2026-12-03" },
-      { motivo: "Baixa Renda", responsavel: "alexander.silveira@sunne.com.br", perdidoEm: "2026-12-02" },
-    ];
-    expect(invalidasPorPerfil(leads, "2026-12-03", ["Baixa Renda"], com).get("6")).toBe(2);
-    expect(invalidasPorPerfil(leads, "2026-12", ["Baixa Renda"], com).get("6")).toBe(3);
   });
 
   it("top: maiores primeiro, sem zeros, limitado", () => {

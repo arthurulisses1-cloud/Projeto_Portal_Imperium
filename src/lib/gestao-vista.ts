@@ -3,11 +3,13 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buscarCompromissosDosTimes } from "@/lib/compromisso-time";
 import { buscarPainelEnergia } from "@/lib/energy-time";
+import { redeSunneEmCache } from "@/lib/sunne";
 import { buscarPaceNegocios, limitesDoMes } from "@/lib/pace-negocio";
 import { buscarPainelFinance } from "@/lib/finance-time";
 import { buscarPainelHead } from "@/lib/head-negocio";
 import { buscarPainelNegocios, type LinhaPainelNegocio } from "@/lib/negocio-painel";
-import { invalidasPorPerfil, lerPerdidosEnergy, perfilDoNomeCrm } from "@/lib/perfil-crm";
+import { contasPipefacilEmCache, contasPipefacilPorPessoa } from "@/lib/energy-pipefacil";
+import { perfilDoNomeCrm } from "@/lib/perfil-crm";
 
 export type UnidadeVista = "num" | "reais" | "kwh";
 
@@ -104,7 +106,7 @@ export async function buscarConsolidadoVista(admin: SupabaseClient, slugs: reado
 
 export const NEGOCIOS_DA_VISTA = ["vorp-energy", "vorp-finance", "matchsales", "vorp"] as const;
 
-export { invalidasPorPerfil, perfilDoNomeCrm };
+export { perfilDoNomeCrm };
 
 /** Maiores valores primeiro, sem zeros, limitado a `n` (pura). */
 export function topN(itens: { nome: string; avatar: string | null; valor: number }[], n = 5): TopVista["itens"] {
@@ -147,15 +149,16 @@ export async function buscarQuadroVista(admin: SupabaseClient, slug: string, ctx
 
   if (slug === "vorp-energy") {
     const painel = await buscarPainelEnergia(admin, ctx, { incluirHead: true });
-    // Válidas = contas que subiram na Sunne. Inválidas = as que o time viu que não serviam e mandou direto para a perda no
-    // Pipefácil (motivos de conta inviável); somadas, são as contas subidas.
-    const { leads: perdidos, motivos } = await lerPerdidosEnergy(admin);
+    // Válidas = contas que subiram na Sunne mais os leads do Inside Sales em Conta Coletada que a Sunne ainda não conta. Inválidas = as
+    // que o time viu que não serviam e mandou direto para a perda no Pipefácil (motivos de conta inviável); somadas, são as contas subidas.
     const mesChave = `${ctx.ano}-${String(ctx.mes).padStart(2, "0")}`;
-    const invalidas = invalidasPorPerfil(perdidos, mesChave, motivos, todosPerfis);
+    const rede = await redeSunneEmCache();
+    const pipefacil = contasPipefacilPorPessoa(await contasPipefacilEmCache(), rede.deals, mesChave);
     quadro.contas = painel.pessoas
       .map((p) => {
-        const validas = p.funil.subidas;
-        const inval = invalidas.get(p.id) ?? 0;
+        const doPipefacil = pipefacil.get(p.id) ?? { total: 0, perdidas: 0 };
+        const inval = doPipefacil.perdidas;
+        const validas = p.funil.subidas + doPipefacil.total - inval;
         return { id: p.id, nome: p.nome, avatar: avatar(p.id), subidas: validas + inval, validas, invalidas: inval };
       })
       .sort((a, b) => b.subidas - a.subidas || a.nome.localeCompare(b.nome, "pt-BR"));
