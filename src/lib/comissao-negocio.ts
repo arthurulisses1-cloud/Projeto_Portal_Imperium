@@ -121,6 +121,9 @@ function comissaoCrmNaVorp(venda: VendaParaComissao, regra: RegraCrmNaVorp, ctx:
 /** Match Sales: quem recebe sempre 10% no fechamento, mesmo no inbound (combinado com o time, 2026-11-18). */
 export const MATCH_COMISSAO_10_SEMPRE = ["Arthur Soares"];
 
+/** Líderes de outras BUs que participam de vendas do Finance (Energy e Match): a liderança se divide em 3 com eles. */
+export const FINANCE_LIDERES_OUTRA_BU = ["Rafael Saboya", "Davi Ximenes"];
+
 /**
  * Match Sales: etapa Ganho do funil [MS] Outbound. Venda ganha ali comissiona como outbound mesmo com o Canal do lead
  * em tráfego (recuperação de lead antigo do inbound, combinado em 2026-11-24). Vale só para a comissão.
@@ -185,6 +188,8 @@ export type ContextoNegocio = {
   membrosIds?: ReadonlySet<string>;
   /** Match Sales: ids de quem recebe 10% no fechamento em qualquer canal. */
   comissao10Sempre?: ReadonlySet<string>;
+  /** Finance: ids dos líderes de outras BUs (Rafael Saboya, Davi Ximenes). */
+  lideresOutraBu?: ReadonlySet<string>;
 };
 
 type Pcts = { closer: number; sdr: number; gestao: number };
@@ -352,11 +357,12 @@ function comissaoFinance(venda: VendaParaComissao, ctx: ContextoNegocio): LinhaC
     }
     return linhas;
   }
-  // Participante de outra BU (SDR/indicador que não é do Finance), em fundo que não é o do Matri.
+  // Participante de outra BU (SDR/indicador que não é do Finance), em fundo que não é o do Matri. Se for líder de outra BU
+  // (Saboya, Davi Ximenes), a liderança se divide em 3; um SDR comum de outra BU entra como SDR (10%).
   const participante = venda.indicadorId && venda.indicadorId !== venda.closerId && !ctx.membrosIds?.has(venda.indicadorId) ? venda.indicadorId : null;
   const aplicar = (base: number, tipo: "base" | "desagio") => {
     const t = FINANCE[tipo];
-    if (liderVendendo && participante) {
+    if (liderVendendo && participante && !ctx.lideresOutraBu?.has(participante)) {
       // Head fecha e o SDR é de outra BU (decisão do Diretor, 2026-12-03): o SDR leva 10% como o SDR do Finance; o
       // closer + a gestão (10 + 5) são somados e divididos ao meio entre o Head e o Diretor (7,5 cada). Vale na margem e no deságio.
       add(participante, "sdr", FINANCE_FUNDO_MATRI.sdr, base, tipo);
@@ -614,6 +620,7 @@ export async function buscarComissoesNegocios(supabase: SupabaseClient, ano: num
       diretorId,
       membrosIds: new Set(membrosN.map((m) => m.profile_id as string)),
       comissao10Sempre: new Set((perfis ?? []).filter((p) => MATCH_COMISSAO_10_SEMPRE.includes(p.full_name as string)).map((p) => p.id as string)),
+      lideresOutraBu: new Set((perfis ?? []).filter((p) => FINANCE_LIDERES_OUTRA_BU.includes(p.full_name as string)).map((p) => p.id as string)),
     };
     const cargoDe = new Map(membrosN.map((m) => [m.profile_id as string, m.cargo as string]));
 

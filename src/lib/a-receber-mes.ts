@@ -1,6 +1,6 @@
 // Valores a receber de um mês, com quanto cada pessoa leva quando o Diretor liberar.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { canalComissaoMatch, MATCH_COMISSAO_10_SEMPRE, partesDoRestante, type Canal, type ContextoNegocio, type VendaParaComissao } from "@/lib/comissao-negocio";
+import { canalComissaoMatch, FINANCE_LIDERES_OUTRA_BU, MATCH_COMISSAO_10_SEMPRE, partesDoRestante, type Canal, type ContextoNegocio, type VendaParaComissao } from "@/lib/comissao-negocio";
 import { aReceberDoMes, buscarAReceber, crmComRestante, type AReceber } from "@/lib/comissao-a-receber";
 
 export type ItemAReceber = AReceber & {
@@ -37,6 +37,7 @@ export async function buscarItensAReceber(admin: SupabaseClient, mes: string): P
   const nomePor = new Map((perfis ?? []).map((p) => [p.id as string, p.full_name as string]));
   const diretorId = ((perfis ?? []).find((p) => p.role === "diretor" && p.ativo)?.id as string | undefined) ?? null;
   const comissao10 = new Set((perfis ?? []).filter((p) => MATCH_COMISSAO_10_SEMPRE.includes(p.full_name as string)).map((p) => p.id as string));
+  const lideresOutraBu = new Set((perfis ?? []).filter((p) => FINANCE_LIDERES_OUTRA_BU.includes(p.full_name as string)).map((p) => p.id as string));
 
   const itens: ItemAReceber[] = [];
   for (const r of doMes) {
@@ -51,6 +52,7 @@ export async function buscarItensAReceber(admin: SupabaseClient, mes: string): P
       diretorId,
       membrosIds: new Set(doNegocio.map((m) => m.profile_id as string)),
       comissao10Sempre: comissao10,
+      lideresOutraBu,
     };
     const canal = (v.canal as Canal | null) ?? null;
     const venda: VendaParaComissao = {

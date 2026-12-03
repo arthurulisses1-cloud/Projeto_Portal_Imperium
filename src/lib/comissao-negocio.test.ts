@@ -82,6 +82,12 @@ describe("comissaoDaVenda", () => {
     expect(l.find((x) => x.beneficiarioId === "s")?.papel).toBe("sdr");
     expect(soma(l)).toBeCloseTo(1000); // 25% de 4.000
   });
+  it("Finance com Head fechando e participante que é líder de outra BU (Saboya/Davi): segue 15/10, sem SDR", () => {
+    const v = { ...base, valor: 6000, valorCliente: 100000, closerId: "h", closerCargo: "head", indicadorId: "l" };
+    const l = comissaoDaVenda("vorp-finance", v, { ...ctx, membrosIds: new Set(["h"]), lideresOutraBu: new Set(["l"]) });
+    expect(l.find((x) => x.beneficiarioId === "l")).toBeUndefined();
+    expect(l.find((x) => x.beneficiarioId === "h")?.valor).toBeCloseTo(900);
+  });
   it("Finance com Head fechando e SDR do próprio time: segue 15/10 sem divisão", () => {
     const v = { ...base, valor: 6000, valorCliente: 100000, closerId: "h", closerCargo: "head", indicadorId: "s" };
     const l = comissaoDaVenda("vorp-finance", v, { ...ctx, membrosIds: new Set(["h", "s"]) });
