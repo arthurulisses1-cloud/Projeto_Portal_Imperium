@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { TempoDoDia, TempoPorPessoaDia } from "@/lib/esforco-3c";
+import { mediaUltimosDiasUteis } from "@/lib/tempo-logado-media";
 
 // Tempo logado no discador por dia (Esforço 3C): barras empilhadas com o tempo esperando o discador
 // entregar ligação e o tempo falando. O pós-ligação (tela de qualificação) não entra. No topo, os
@@ -56,9 +57,8 @@ export function TempoLogadoDiario({ porPessoa, dias: todos, cor }: { porPessoa: 
   const dias = todos.filter((d) => ![0, 6].includes(diaSemana(d)) || nomes.some((n) => porPessoa[n][d]));
   const valores = dias.map((d) => ({ dia: d, ...doDia(d) }));
   const comTempo = valores.filter((v) => v.esperando + v.falando > 0);
-  const total = comTempo.reduce((s, v) => ({ esperando: s.esperando + v.esperando, falando: s.falando + v.falando }), { esperando: 0, falando: 0 });
-  // Média por pessoa por dia logado (cada pessoa em cada dia em que ficou no discador conta uma vez).
-  const pessoasDia = comTempo.reduce((s, v) => s + v.pessoas, 0);
+  // Média dos últimos 7 dias úteis (sem hoje): da pessoa escolhida ou, com o time todo, a média do time.
+  const media = mediaUltimosDiasUteis(porPessoa, escolhidos, todos, todos[todos.length - 1] ?? "");
   const agendamentos = valores.reduce((s, v) => s + v.agendamentos, 0);
   const max = Math.max(1, ...valores.map((v) => v.esperando + v.falando));
   // Linhas de grade em horas inteiras.
@@ -115,6 +115,31 @@ export function TempoLogadoDiario({ porPessoa, dias: todos, cor }: { porPessoa: 
         <p className="mt-3 text-sm text-stone-500">Nenhum tempo logado no discador desde 01/11.</p>
       ) : (
         <>
+          <div className="mt-3">
+            <p className="text-[11px] text-stone-400">
+              {escolhidos.length > 1 ? "Média do time" : `Média de ${escolhidos[0]}`} por dia útil nos últimos 7 dias úteis
+              {media ? ` (${curta(media.de)} a ${curta(media.ate)}, sem hoje)` : ""}
+              {media && escolhidos.length > 1 ? ` · por pré-vendas, ${media.pessoas} no discador` : ""}
+            </p>
+            <div className="mt-1.5 grid gap-3 sm:grid-cols-3">
+              {(
+                [
+                  ["Logado total", media?.logado, "esperando + falando", null],
+                  ["Esperando ligação", media?.esperando, "o discador ainda não entregou", corEsperando],
+                  ["Falando", media?.falando, "em conversa com o lead", corFalando],
+                ] as const
+              ).map(([rotulo, valor, sub, marca]) => (
+                <div key={rotulo} className="rounded-lg border border-imperium-line bg-imperium-raised px-3 py-2" title="Dia útil em que a pessoa não logou conta como zero. Com o time todo: soma do tempo de quem logou em algum desses dias ÷ (pessoas × dias).">
+                  <p className="flex items-center gap-1.5 text-[11px] text-stone-400">
+                    {marca && <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: marca }} />}
+                    {rotulo}
+                  </p>
+                  <p className="text-xl font-semibold tabular-nums text-stone-100">{valor === undefined ? "—" : tempo(valor)}</p>
+                  <p className="text-[11px] text-stone-500">{valor === undefined ? "ninguém logou nesses dias" : sub}</p>
+                </div>
+              ))}
+            </div>
+          </div>
           <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-[12px] text-stone-300">
             <span className="flex items-center gap-1.5">
               <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: corEsperando }} /> Esperando ligação
@@ -128,10 +153,6 @@ export function TempoLogadoDiario({ porPessoa, dias: todos, cor }: { porPessoa: 
               </span>{" "}
               Agendamentos do Outbound{" "}
               <span className="text-stone-500">· {agendamentos} no total</span>
-            </span>
-            <span className="text-stone-500">
-              Média por pré-vendas por dia logado: <span className="text-stone-200">{tempo(Math.round((total.esperando + total.falando) / Math.max(1, pessoasDia)))}</span> (esperando{" "}
-              {tempo(Math.round(total.esperando / Math.max(1, pessoasDia)))} · falando {tempo(Math.round(total.falando / Math.max(1, pessoasDia)))})
             </span>
           </div>
           <p className="mt-1 h-4 text-[12px] tabular-nums text-stone-300">
