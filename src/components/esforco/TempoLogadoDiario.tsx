@@ -5,29 +5,32 @@ import type { TempoDoDia, TempoPorPessoaDia } from "@/lib/esforco-3c";
 
 // Tempo logado no discador por dia (Esforço 3C): barras empilhadas com o tempo esperando o discador
 // entregar ligação e o tempo falando. O pós-ligação (tela de qualificação) não entra. No topo, os
-// agendamentos do Outbound do dia (contagem, em altura fixa).
+// agendamentos do Outbound do dia, entre parênteses ao lado do total: "8h22(1)".
 
 const curta = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 const SEMANA = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 const diaSemana = (d: string) => new Date(`${d}T12:00:00Z`).getUTCDay();
 function tempo(s: number) {
   if (s <= 0) return "0min";
-  const h = Math.floor(s / 3600);
-  const m = Math.round((s % 3600) / 60);
+  // Arredonda o total em minutos antes de separar as horas (senão 4h59min50s vira "4h60").
+  const min = Math.round(s / 60);
+  const h = Math.floor(min / 60);
+  const m = min % 60;
   return h > 0 ? `${h}h${String(m).padStart(2, "0")}` : `${m}min`;
 }
 
 /** Rótulo curto nas barras: "2h31", "45m". */
 function curto(s: number) {
-  const h = Math.floor(s / 3600);
-  const m = Math.round((s % 3600) / 60);
+  // Arredonda o total em minutos antes de separar as horas (senão 4h59min50s vira "4h60").
+  const min = Math.round(s / 60);
+  const h = Math.floor(min / 60);
+  const m = min % 60;
   return h > 0 ? `${h}h${String(m).padStart(2, "0")}` : `${m}m`;
 }
 /** Altura mínima (px do gráfico) de um trecho para caber o rótulo dentro. */
-const CABE_ROTULO = 13;
-/** Camada de agendamentos: altura fixa no topo da barra (é uma contagem, não segue a escala de horas). */
-const CAPA = 16;
-const COR_AGENDAMENTO = "#16A085";
+const CABE_ROTULO = 10;
+/** Cor do número de agendamentos, entre parênteses ao lado do total. */
+const COR_AGENDAMENTO = "#2DD4A8";
 
 const TODOS = "";
 
@@ -65,11 +68,12 @@ export function TempoLogadoDiario({ porPessoa, dias: todos, cor }: { porPessoa: 
   const H = 260;
   const P = { e: 38, d: 6, t: 16, b: 30 };
   const largura = (W - P.e - P.d) / Math.max(1, valores.length);
-  // As horas ocupam a altura menos a camada de agendamentos, que fica sempre acima.
-  const y = (s: number) => P.t + CAPA + (1 - s / max) * (H - P.t - P.b - CAPA);
+  const y = (s: number) => P.t + (1 - s / max) * (H - P.t - P.b);
   const passoRotulo = Math.ceil(valores.length / 22);
   // Barras estreitas: rótulos menores, e os de dentro em pé.
-  const fonte = largura >= 30 ? 10 : largura >= 22 ? 9 : 8;
+  const fonte = largura >= 30 ? 11 : largura >= 22 ? 10 : 9;
+  // Números de dentro da barra (esperando, falando): menores que o total de cima.
+  const menor = largura >= 30 ? 7.5 : 6.5;
   const emPe = largura < 22;
   const focado = foco ? valores.find((v) => v.dia === foco) : null;
   const corFalando = `rgb(${cor})`;
@@ -85,7 +89,7 @@ export function TempoLogadoDiario({ porPessoa, dias: todos, cor }: { porPessoa: 
           <h2 className="font-display text-lg text-stone-100">Tempo logado no discador por dia</h2>
           <p className="mt-0.5 max-w-3xl text-[12px] text-stone-400">
             Cada barra é um dia: o tempo esperando o discador entregar uma ligação mais o tempo falando com o lead. Não conta o pós-ligação na tela de qualificação, a
-            pausa nem o modo manual. No topo, em verde, as reuniões agendadas no dia pelos leads do Outbound do pré-vendas. {nomes.length > 1 && !quem ? "Com o time todo, a barra soma o tempo de todos os pré-vendas." : ""} Desde 01/11, sem o filtro de período.
+            pausa nem o modo manual. Entre parênteses, ao lado do total, as reuniões agendadas no dia pelos leads do Outbound do pré-vendas. {nomes.length > 1 && !quem ? "Com o time todo, a barra soma o tempo de todos os pré-vendas." : ""} Desde 01/11, sem o filtro de período.
           </p>
         </div>
         {nomes.length > 1 && (
@@ -118,8 +122,11 @@ export function TempoLogadoDiario({ porPessoa, dias: todos, cor }: { porPessoa: 
             <span className="flex items-center gap-1.5">
               <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: corFalando }} /> Falando
             </span>
-            <span className="flex items-center gap-1.5" title="Reuniões agendadas no dia pelos leads do Outbound do pré-vendas (o mesmo realizado do Dashboard). A camada tem altura fixa: é uma contagem, não tempo.">
-              <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: COR_AGENDAMENTO }} /> Agendamentos do Outbound{" "}
+            <span className="flex items-center gap-1.5" title="Reuniões agendadas no dia pelos leads do Outbound do pré-vendas (o mesmo realizado do Dashboard), entre parênteses ao lado do total.">
+              <span className="font-semibold" style={{ color: COR_AGENDAMENTO }}>
+                (n)
+              </span>{" "}
+              Agendamentos do Outbound{" "}
               <span className="text-stone-500">· {agendamentos} no total</span>
             </span>
             <span className="text-stone-500">
@@ -138,7 +145,7 @@ export function TempoLogadoDiario({ porPessoa, dias: todos, cor }: { porPessoa: 
                 {escolhidos.length > 1 && focado.pessoas > 0 ? ` · ${focado.pessoas} pré-vendas` : ""}
               </>
             ) : (
-              <span className="text-stone-500">Acima de cada barra, o tempo logado do dia; dentro, o tempo esperando, o tempo falando e, no topo, os agendamentos.</span>
+              <span className="text-stone-500">Acima de cada barra, o tempo logado do dia; entre parênteses, os agendamentos; dentro, o tempo esperando e o tempo falando.</span>
             )}
           </p>
           <svg viewBox={`0 0 ${W} ${H}`} className="mt-1 w-full" role="img" aria-label="Tempo logado no discador por dia, esperando e falando, e agendamentos do Outbound" onMouseLeave={() => setFoco(null)}>
@@ -156,31 +163,23 @@ export function TempoLogadoDiario({ porPessoa, dias: todos, cor }: { porPessoa: 
               const xb = x + (largura - b) / 2;
               const yEsp = y(v.esperando);
               const yTot = y(v.esperando + v.falando);
-              const yCapa = v.agendamentos > 0 ? yTot - CAPA : yTot;
               const ativo = foco === v.dia;
               return (
                 <g key={v.dia} onMouseEnter={() => setFoco(v.dia)} opacity={foco && !ativo ? 0.55 : 1}>
                   <rect x={x} y={P.t} width={largura} height={H - P.t - P.b} fill="transparent" />
                   <rect x={xb} y={yEsp} width={b} height={y(0) - yEsp} fill={corEsperando} />
                   <rect x={xb} y={yTot} width={b} height={yEsp - yTot} fill={corFalando} />
-                  {v.agendamentos > 0 && (
-                    <>
-                      <rect x={xb} y={yCapa} width={b} height={CAPA - 1} rx={2} fill={COR_AGENDAMENTO} />
-                      <text x={x + largura / 2} y={yCapa + (CAPA - 1) / 2} textAnchor="middle" dominantBaseline="central" className="fill-white font-semibold" style={{ fontSize: fonte }}>
-                        {v.agendamentos}
-                      </text>
-                    </>
-                  )}
-                  {v.esperando + v.falando > 0 && (
-                    <text x={x + largura / 2} y={yCapa - 4} textAnchor="middle" className="fill-stone-200 font-semibold" style={{ fontSize: fonte }}>
-                      {curto(v.esperando + v.falando)}
+                  {(v.esperando + v.falando > 0 || v.agendamentos > 0) && (
+                    <text x={x + largura / 2} y={yTot - 4} textAnchor="middle" className="fill-stone-200 font-semibold" style={{ fontSize: fonte }}>
+                      {v.esperando + v.falando > 0 ? curto(v.esperando + v.falando) : ""}
+                      {v.agendamentos > 0 && <tspan style={{ fill: COR_AGENDAMENTO, fontSize: fonte - 1.5 }}>({v.agendamentos})</tspan>}
                     </text>
                   )}
                   {[
                     { s: v.esperando, topo: yEsp, base: y(0), claro: false },
                     { s: v.falando, topo: yTot, base: yEsp, claro: true },
                   ].map((t, k) =>
-                    t.s > 0 && t.base - t.topo >= (emPe ? fonte * 3 : CABE_ROTULO) ? (
+                    t.s > 0 && t.base - t.topo >= (emPe ? menor * 3.5 : CABE_ROTULO) ? (
                       <text
                         key={k}
                         x={x + largura / 2}
@@ -189,7 +188,7 @@ export function TempoLogadoDiario({ porPessoa, dias: todos, cor }: { porPessoa: 
                         dominantBaseline="central"
                         transform={emPe ? `rotate(-90 ${x + largura / 2} ${(t.topo + t.base) / 2})` : undefined}
                         className={t.claro ? "fill-white" : "fill-stone-100"}
-                        style={{ fontSize: fonte - 1 }}
+                        style={{ fontSize: menor }}
                       >
                         {curto(t.s)}
                       </text>
