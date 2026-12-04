@@ -8,8 +8,9 @@ import { vinculoCloser } from "@/lib/closer-negocio";
 import { ehGestorDeSdrs } from "@/lib/sdr-negocio";
 import { COOKIE_NEGOCIO, NEGOCIO_COR, buscarNegociosVisiveis, negocioEmFoco, nomeEquipe } from "@/lib/negocios";
 import { TRESC_POR_NEGOCIO } from "@/lib/integracoes/config";
-import { MAX_DIAS, agregar, buscarAtividade, buscarLigacoes, linhaDoTempoListas, somarAtividade, type Atividade, type PainelEsforco } from "@/lib/esforco-3c";
+import { INICIO_TEMPO_LOGADO, MAX_DIAS, agregar, buscarAtividade, buscarAtividadeHistorico, buscarCampanhas, buscarLigacoes, tempoPorPessoaDia, type TempoPorPessoaDia, linhaDoTempoListas, periodoPedido, primeiraLigacaoPorPessoa, somarAtividade, type Atividade, type PainelEsforco, type PrimeiraLigacao } from "@/lib/esforco-3c";
 import { ListasPorPreVendas } from "@/components/esforco/ListasPorPreVendas";
+import { TempoLogadoDiario } from "@/components/esforco/TempoLogadoDiario";
 import { PARAMETROS } from "@/lib/forecast-negocios";
 import { INICIO_REALIZADO } from "@/lib/integracoes/config";
 
@@ -26,12 +27,16 @@ export const maxDuration = 60;
 
 type Params = { negocio?: string; p?: string; de?: string; ate?: string; ag?: string | string[]; camp?: string | string[]; lista?: string | string[] };
 
-const DIA = /^\d{4}-\d{2}-\d{2}$/;
 const lista = (v: string | string[] | undefined) => (Array.isArray(v) ? v : v ? [v] : []).filter(Boolean);
 function somarDias(dia: string, n: number) {
   const d = new Date(`${dia}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
+}
+function diasDesde(de: string, ate: string) {
+  const r: string[] = [];
+  for (let d = de; d <= ate; d = somarDias(d, 1)) r.push(d);
+  return r;
 }
 const diasEntre = (de: string, ate: string) => Math.round((Date.parse(`${ate}T12:00:00Z`) - Date.parse(`${de}T12:00:00Z`)) / 86_400_000);
 const num = (v: number) => v.toLocaleString("pt-BR");
@@ -73,16 +78,9 @@ export default async function Esforco3cPage({ searchParams }: { searchParams: Pa
   const hoje = hojeBR();
 
   // Período: atalho (hoje, ontem, 7, 30 dias) ou datas; até 31 dias.
-  const atalho = searchParams.p ?? (searchParams.de ? "" : "hoje");
-  let de = hoje;
-  let ate = hoje;
-  if (atalho === "ontem") de = ate = somarDias(hoje, -1);
-  else if (atalho === "7") de = somarDias(hoje, -6);
-  else if (atalho === "30") de = somarDias(hoje, -29);
-  else if (!atalho && DIA.test(searchParams.de ?? "")) {
-    de = searchParams.de!;
-    ate = DIA.test(searchParams.ate ?? "") ? searchParams.ate! : de;
-  }
+  const pedido = periodoPedido(searchParams, hoje);
+  const atalho = pedido.atalho;
+  let { de, ate } = pedido;
   let aviso: string | null = null;
   if (de > ate) [de, ate] = [ate, de];
   if (ate > hoje) ate = hoje;
@@ -94,6 +92,7 @@ export default async function Esforco3cPage({ searchParams }: { searchParams: Pa
 
   let painel: PainelEsforco | null = null;
   let atividade: Atividade | null = null;
+  let tempoLogado: TempoPorPessoaDia | null = null;
   // Etapas do Pipefácil por dia (agendadas, realizadas, vendas do Outbound): o realizado do funil do Dashboard,
   // da pessoa escolhida quando há filtro de pré-vendas.
   const crmPorDia = new Map<string, { agendamentos: number; realizadas: number; vendas: number }>();
@@ -142,6 +141,23 @@ export default async function Esforco3cPage({ searchParams }: { searchParams: Pa
         console.error("esforço 3C (atividade):", e);
       }
     }
+    // Tempo logado por dia, desde novembro (não segue o período): todas as campanhas da conta, ou as
+    // escolhidas (pelo nome no 3C ou pelo nome que aparece nas ligações), e só os pré-vendas escolhidos.
+    try {
+      const todas = await buscarCampanhas(atual.slug);
+      const ids = filtro.campanhas.length
+        ? Array.from(
+            new Set([
+              ...todas.filter((c) => filtro.campanhas.includes(c.nome)).map((c) => c.id),
+              ...lido.ligacoes.filter((l) => l.campanhaId && filtro.campanhas.includes(l.campanha)).map((l) => l.campanhaId as number),
+            ]),
+          )
+        : todas.map((c) => c.id);
+      const linhas = await buscarAtividadeHistorico(atual.slug, INICIO_TEMPO_LOGADO, hoje, ids);
+      tempoLogado = tempoPorPessoaDia(linhas, filtro.agentes.length ? new Set(filtro.agentes) : null);
+    } catch (e) {
+      console.error("esforço 3C (tempo logado):", e);
+    }
   } catch (e) {
     console.error("esforço 3C:", e);
     erro = "Não foi possível ler as ligações do 3C Plus agora. Tente de novo em instantes.";
@@ -172,9 +188,10 @@ export default async function Esforco3cPage({ searchParams }: { searchParams: Pa
             {nomeEquipe(atual)} · {de === ate ? curta(de) : `${curta(de)} a ${curta(ate)}`} · ligações do discador
           </p>
         </div>
-        <Link href={href({})} className="rounded border border-imperium-line px-3 py-1 text-sm text-stone-300 hover:text-stone-100">
+        {/* Envia o formulário de filtros: aplica as datas e marcações ainda não aplicadas e relê o 3C. */}
+        <button type="submit" form="filtros-3c" className="rounded border border-imperium-line px-3 py-1 text-sm text-stone-300 hover:text-stone-100">
           Atualizar
-        </Link>
+        </button>
       </div>
 
       {/* B.U. */}
@@ -193,8 +210,10 @@ export default async function Esforco3cPage({ searchParams }: { searchParams: Pa
       )}
 
       {/* Filtros */}
-      <form method="get" className="flex flex-wrap items-end gap-3 rounded-lg border border-imperium-line bg-imperium-surface p-3 text-sm">
+      <form id="filtros-3c" method="get" className="flex flex-wrap items-end gap-3 rounded-lg border border-imperium-line bg-imperium-surface p-3 text-sm">
         <input type="hidden" name="negocio" value={atual.slug} />
+        {/* Atalho ativo: continua valendo se as datas não mudarem (o servidor compara). */}
+        {atalho && <input type="hidden" name="p" value={atalho} />}
         <div className="inline-flex rounded-lg border border-imperium-line bg-imperium-raised p-0.5 text-[12px]">
           {(
             [
@@ -275,6 +294,16 @@ export default async function Esforco3cPage({ searchParams }: { searchParams: Pa
               <Kpi rotulo="% do tempo falando" valor={atividade ? pct(atividade.falando, atividade.ativo) : "—"} sub="falando ÷ ativo no discador" dica="Tempo total falando ÷ tempo ativo no discador." />
             </div>
           </section>
+
+          {/* Tempo logado por dia (esperando + falando), desde novembro */}
+          {tempoLogado ? (
+            <TempoLogadoDiario porPessoa={tempoLogado} dias={diasDesde(INICIO_TEMPO_LOGADO, hoje)} cor={cor} />
+          ) : (
+            <p className="rounded-lg border border-imperium-line bg-imperium-surface p-4 text-sm text-stone-500">Tempo logado por dia: o 3C Plus não respondeu agora.</p>
+          )}
+
+          {/* Horário da primeira ligação de cada pré-vendas */}
+          <PrimeiraLigacaoSecao pessoas={primeiraLigacaoPorPessoa(painel.primeiraPorPessoaDia)} dias={painel.porDia.map((d) => d.dia)} cor={cor} />
 
           {/* Destaque: conexões e como foram qualificadas */}
           <section className="grid gap-4 rounded-lg border bg-imperium-surface p-4 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]" style={{ borderColor: `rgb(${cor} / 0.55)` }}>
@@ -602,6 +631,82 @@ function TentativasPorPessoa({ porPessoa, dias: todos }: { porPessoa: Record<str
         ))}
       </svg>
     </div>
+  );
+}
+
+const hhmm = (s: number) => `${String(Math.floor(s / 3600)).padStart(2, "0")}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}`;
+const SEMANA = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+
+/** Horário da primeira ligação de cada pré-vendas: resumo do período e o horário de cada dia. */
+function PrimeiraLigacaoSecao({ pessoas, dias: todos, cor }: { pessoas: PrimeiraLigacao[]; dias: string[]; cor: string }) {
+  const diaSemana = (d: string) => new Date(`${d}T12:00:00Z`).getUTCDay();
+  // Dias úteis do período, mais o sábado ou domingo em que alguém discou.
+  const dias = todos.filter((d) => ![0, 6].includes(diaSemana(d)) || pessoas.some((p) => p.porDia[d] !== undefined));
+  const umDia = dias.length <= 1;
+  return (
+    <section className="rounded-lg border border-imperium-line bg-imperium-surface p-4">
+      <p className="text-[10px] uppercase tracking-widest" style={{ color: `rgb(${cor})` }}>
+        Início do dia
+      </p>
+      <h2 className="font-display text-lg text-stone-100">Horário da primeira ligação</h2>
+      <p className="mt-0.5 text-[12px] text-stone-400">
+        A primeira tentativa de cada pré-vendas no dia (horário de Brasília), contando as que o discador fez nas campanhas dele, que levam o nome de quem as trabalha.
+        {!umDia && " Média e mediana só dos dias em que ele discou; quem começa mais cedo vem primeiro. Traço: dia útil sem ligação."}
+      </p>
+      {pessoas.length === 0 ? (
+        <p className="mt-2 text-sm text-stone-500">Nenhuma ligação de pré-vendas no período.</p>
+      ) : (
+        <div className="mt-2 max-h-96 overflow-auto">
+          <table className="w-full text-sm">
+            <thead className="sticky top-0 bg-imperium-surface text-[11px] text-stone-500">
+              <tr className="border-b border-imperium-line">
+                <th className="sticky left-0 bg-imperium-surface py-1.5 pr-3 text-left font-normal">Pré-vendas</th>
+                {umDia ? (
+                  <th className="py-1.5 text-right font-normal">Primeira ligação</th>
+                ) : (
+                  <>
+                    <th className="py-1.5 pl-3 text-right font-normal">Média</th>
+                    <th className="py-1.5 pl-3 text-right font-normal">Mediana</th>
+                    <th className="py-1.5 pl-3 text-right font-normal">Mais cedo</th>
+                    <th className="py-1.5 pl-3 text-right font-normal">Mais tarde</th>
+                    <th className="py-1.5 pl-3 text-right font-normal">Dias</th>
+                    {dias.map((d) => (
+                      <th key={d} className="whitespace-nowrap py-1.5 pl-3 text-right font-normal">
+                        {curta(d)}
+                        <span className="block text-[9px] text-stone-600">{SEMANA[diaSemana(d)]}</span>
+                      </th>
+                    ))}
+                  </>
+                )}
+              </tr>
+            </thead>
+            <tbody className="tabular-nums">
+              {pessoas.map((p) => (
+                <tr key={p.nome} className="border-b border-imperium-line/60">
+                  <td className="sticky left-0 whitespace-nowrap bg-imperium-surface py-1.5 pr-3 text-stone-100">{p.nome}</td>
+                  {umDia ? (
+                    <td className="py-1.5 text-right font-semibold text-stone-100">{hhmm(p.maisCedo)}</td>
+                  ) : (
+                    <>
+                      <td className="py-1.5 pl-3 text-right font-semibold text-stone-100">{hhmm(p.media)}</td>
+                      <td className="py-1.5 pl-3 text-right text-stone-300">{hhmm(p.mediana)}</td>
+                      <td className="py-1.5 pl-3 text-right text-stone-300">{hhmm(p.maisCedo)}</td>
+                      <td className="py-1.5 pl-3 text-right text-stone-300">{hhmm(p.maisTarde)}</td>
+                      <td className="py-1.5 pl-3 text-right text-stone-400">{num(p.dias)}</td>
+                      {dias.map((d) => (
+                        <td key={d} className={`py-1.5 pl-3 text-right ${p.porDia[d] === undefined ? "text-stone-600" : "text-stone-300"}`}>
+                          {p.porDia[d] === undefined ? "—" : hhmm(p.porDia[d])}
+                        </td>
+                      ))}
+                    </>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   );
 }
 
