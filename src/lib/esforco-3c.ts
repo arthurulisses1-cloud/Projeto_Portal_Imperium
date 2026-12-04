@@ -513,7 +513,8 @@ export async function buscarAtividade(slug: string, de: string, ate: string, hoj
 /** Início do histórico do gráfico de tempo logado (o 3C Plus entrou nas duas B.U.s em novembro). */
 export const INICIO_TEMPO_LOGADO = "2026-11-01";
 
-export type TempoDoDia = { esperando: number; falando: number };
+/** Tempo (segundos) e agendamentos do Outbound do pré-vendas no dia. */
+export type TempoDoDia = { esperando: number; falando: number; agendamentos: number };
 /** pré-vendas → dia → tempo (segundos). */
 export type TempoPorPessoaDia = Record<string, Record<string, TempoDoDia>>;
 
@@ -523,11 +524,45 @@ export function tempoPorPessoaDia(linhas: LinhaAtividade[], agentes: Set<string>
   for (const l of linhas) {
     if (!l.agente || !DIA_ISO.test(l.dia) || (agentes && !agentes.has(l.agente))) continue;
     if (l.esperando + l.falando <= 0) continue;
-    const t = ((r[l.agente] ??= {})[l.dia] ??= { esperando: 0, falando: 0 });
+    const t = ((r[l.agente] ??= {})[l.dia] ??= { esperando: 0, falando: 0, agendamentos: 0 });
     t.esperando += l.esperando;
     t.falando += l.falando;
   }
   return r;
+}
+
+/** Nome de cada agente do 3C (agent_id → nome), pelas linhas de tempo. */
+export function nomesDosAgentes(linhas: LinhaAtividade[]): Map<number, string> {
+  const r = new Map<number, string>();
+  for (const l of linhas) if (l.agenteId && l.agente) r.set(l.agenteId, l.agente);
+  return r;
+}
+
+/**
+ * Soma ao tempo os agendamentos do Outbound de cada pré-vendas por dia (linhas `pv:<usuário>:reunioes_agendadas`
+ * do funil). O usuário vira o nome do agente pelo mapa do 3C (agent_id → usuário) e pelo nome visto nas métricas.
+ * Com `agentes` (nomes), só eles. Dia com agendamento e sem tempo logado entra com tempo zero.
+ */
+export function somarAgendamentos(
+  porPessoa: TempoPorPessoaDia,
+  funil: { data: string; etapa: string; quantidade: number }[],
+  usuarioPorAgente: Record<number, string>,
+  nomes: Map<number, string>,
+  agentes: Set<string> | null,
+): TempoPorPessoaDia {
+  const nomePorUsuario = new Map<string, string>();
+  for (const [id, usuario] of Object.entries(usuarioPorAgente)) {
+    const nome = nomes.get(Number(id));
+    if (nome) nomePorUsuario.set(usuario, nome);
+  }
+  for (const r of funil) {
+    const m = /^pv:(.+):reunioes_agendadas$/.exec(r.etapa);
+    const nome = m ? nomePorUsuario.get(m[1]) : undefined;
+    if (!nome || !DIA_ISO.test(r.data) || (agentes && !agentes.has(nome)) || !(r.quantidade > 0)) continue;
+    const t = ((porPessoa[nome] ??= {})[r.data] ??= { esperando: 0, falando: 0, agendamentos: 0 });
+    t.agendamentos += r.quantidade;
+  }
+  return porPessoa;
 }
 
 /** Meses (de, até) que cobrem o período, para não pedir ao 3C mais de um mês por vez. */
