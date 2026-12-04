@@ -43,4 +43,9 @@ describe("compromisso do dia pelo pace", () => {
     expect(r.minimo).toBe(1000);
     expect(r.meta).toBe(2000);
   });
+
+  it("meta pequena (ex.: 2 assinaturas no mês) não vira 1 por dia: só aparece quando a dívida chega a meio", () => {
+    expect(compromissoDoDia({ metaMes: 2.2, ateOntem: 0, hoje: 0, unidade: "num" }, dez("2026-12-04")).meta).toBe(0); // deve 0,4
+    expect(compromissoDoDia({ metaMes: 2.2, ateOntem: 0, hoje: 0, unidade: "num" }, dez("2026-12-15")).meta).toBe(1); // deve 1,0 no 11º dia útil
+  });
 });

@@ -55,8 +55,9 @@ export default function CompromissoPace({ negocioNome, cargo, hoje, kpis, histor
                 <div className={`h-full ${batido ? "bg-success" : "bg-gold"}`} style={{ width: `${pct}%` }} />
               </div>
               <p className="mt-2 text-xs text-stone-400">
-                {batido ? "Meta de hoje batida." : falta > 0 ? `Faltam ${fmt(falta, k.unidade, k.chave)} para fechar o dia.` : ""}
-                {k.atraso > 0 ? ` Você está ${fmt(k.atraso, k.unidade, k.chave)} atrás do pace do mês.` : " Meta mínima do dia."}
+                {k.meta === 0
+                  ? "Sem meta para hoje: este indicador é de poucas ocorrências no mês."
+                  : `${batido ? "Meta de hoje batida." : falta > 0 ? `Faltam ${fmt(falta, k.unidade, k.chave)} para fechar o dia.` : ""}${k.atraso > 0 ? ` Você está ${fmt(k.atraso, k.unidade, k.chave)} atrás do pace do mês.` : " Meta mínima do dia."}`}
               </p>
             </Card>
           );

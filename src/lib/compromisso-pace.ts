@@ -8,9 +8,8 @@ import { buscarCompromissosDosTimes, CARGOS_COMPROMISSO, montarTime, realizadoAu
 import { buscarPainelCloser, CARGOS_CLOSER } from "@/lib/closer-negocio";
 import { buscarEsforcoNegocio } from "@/lib/pace-esforco";
 import { buscarPainelFinance } from "@/lib/finance-time";
-import { funisDoMes } from "@/lib/funil-negocio";
 import { metaKwhForecast } from "@/lib/forecast-negocios";
-import { CARGOS_VENDEM_ENERGY, buscarCompromissoEnergia, funilEnergia, SLUG_ENERGY } from "@/lib/energy-time";
+import { CARGOS_VENDEM_ENERGY, buscarCompromissoEnergia, funilEnergia, SLUG_ENERGY, ticketEConversaoEnergy } from "@/lib/energy-time";
 import { contasPipefacilEmCache, contasPipefacilPorPessoa } from "@/lib/energy-pipefacil";
 import { lerAssinaturasDosDias, redeSunneEmCache, vendedoresSunne } from "@/lib/sunne";
 import { diasUteisDoMes } from "@/lib/pace-esforco";
@@ -20,6 +19,7 @@ export type UnidadePace = "num" | "reais";
 /** Um indicador de uma pessoa no mês: meta do mês, o que ela já tinha feito até ontem e o que fez hoje. */
 export type IndicadorPace = { chave: string; label: string; unidade: UnidadePace; metaMes: number; ateOntem: number; hoje: number };
 export type KpiPace = KpiPessoa & { unidade: UnidadePace; /** Quanto falta para estar no ritmo (0 = no ritmo ou à frente). */ atraso: number; /** Meta mínima do dia. */ minimo: number };
+
 
 /**
  * Compromisso de hoje de um indicador (pura). meta = o maior entre a meta mínima do dia (meta do mês ÷ dias úteis) e o que falta
@@ -31,8 +31,9 @@ export function compromissoDoDia(ind: Pick<IndicadorPace, "metaMes" | "ateOntem"
   const p = calcularPace({ meta: ind.metaMes, recebido: 0, ...ctx });
   const diaria = p.diasUteisTotal > 0 ? ind.metaMes / p.diasUteisTotal : ind.metaMes;
   const atrasoBruto = Math.max(0, diaria * p.diasUteisDecorridos - Math.max(0, ind.ateOntem));
-  const minimo = Math.max(1, Math.round(diaria));
-  const atraso = Math.max(0, Math.ceil(atrasoBruto - 1e-9));
+  // Arredonda ao inteiro mais próximo: meta pequena (ex.: assinaturas, 0,1 por dia) não vira 1 por pessoa todo dia.
+  const minimo = Math.round(diaria);
+  const atraso = Math.round(atrasoBruto);
   return { meta: Math.max(minimo, atraso), realizado, atraso, minimo };
 }
 
@@ -121,11 +122,12 @@ async function indicadoresDoNegocio(admin: SupabaseClient, n: Negocio, membros: 
     ]);
     const vendem = membros.filter((m) => CARGOS_VENDEM_ENERGY.includes(m.cargo));
     const nVend = Math.max(1, vendem.length);
-    const funis = funisDoMes(n.slug, ctx.ano, ctx.mes);
-    const metaEtapa = (label: string) => funis.reduce((s, f) => s + (f.etapas.find((e) => e.label === label)?.meta ?? 0), 0);
-    const metaContas = metaEtapa("Contas subidas") / nVend;
-    const metaAssin = metaEtapa("Vendas") / nVend;
+    // O kWh do mês vem do forecast; as assinaturas e as contas subidas necessárias saem do ticket médio de kWh e da conversão REAIS
+    // (todas as vendas já feitas na Sunne), para a meta de cada um fechar com o kWh.
     const metaKwh = metaKwhForecast(n.slug, ctx.ano, ctx.mes) / nVend;
+    const ticket = ticketEConversaoEnergy(rede.deals, ctx.hoje);
+    const metaAssin = metaKwh / ticket.kwhPorAssinatura;
+    const metaContas = metaAssin / ticket.conversao;
     const mesChave = ctx.hoje.slice(0, 7);
     const doPipefacil = contasPipefacilPorPessoa(pipefacil, rede.deals, mesChave);
     const orgsDe = new Map<string, Set<string>>();

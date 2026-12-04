@@ -56,7 +56,7 @@ const FINANCE_TICKET = 8000;
 const MATCH_TICKET_MENSAL = 600;
 const MATCH_SETUP = 2500;
 // Energy: Sunne (geração) e Folha
-const ENERGY_KWH_POR_VENDA = 10500;
+export const ENERGY_KWH_POR_VENDA = 10500;
 const ENERGY_VALOR_KWH = 0.55;
 const ENERGY_PRIMEIRA_CONTA = ENERGY_KWH_POR_VENDA * ENERGY_VALOR_KWH; // R$ 5.775
 const ENERGY_LIMITE_KWH_MES = 80000; // até aqui paga 80% da 1ª conta; acima, 100%

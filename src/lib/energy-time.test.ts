@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { comissaoDasVendas, funilEnergia, kwhParaLimite, motivoDaPerda, producaoEnergia, realizadoDoDia } from "./energy-time";
+import { CONVERSAO_FORECAST_ENERGY, comissaoDasVendas, funilEnergia, kwhParaLimite, motivoDaPerda, producaoEnergia, realizadoDoDia, ticketEConversaoEnergy } from "./energy-time";
 import type { SunneDeal } from "./sunne";
 
 const deal = (id: string, extra: Partial<SunneDeal>): SunneDeal => ({
@@ -105,5 +105,24 @@ describe("realizadoDoDia", () => {
   ];
   it("conta as contas subidas e os kWh ganhos hoje, no horário do Brasil", () => {
     expect(realizadoDoDia(deals, new Set(["org-a"]), hoje)).toEqual({ contasSubidas: 1, kwhFechados: 400 });
+  });
+});
+
+describe("ticket médio e conversão reais do Energy", () => {
+  it("com pouca venda assinada valem os números do forecast", () => {
+    const r = ticketEConversaoEnergy([deal("1", { isClosed: true, averageConsumption: 6000, createdAt: "2026-11-02T12:00:00Z" })], "2026-12-04");
+    expect(r.origem).toBe("forecast");
+    expect(r.kwhPorAssinatura).toBe(10500);
+    expect(r.conversao).toBe(CONVERSAO_FORECAST_ENERGY);
+  });
+
+  it("com vendas suficientes, o ticket é a média de kWh dos assinados e a conversão sai das contas já maduras", () => {
+    const assinados = Array.from({ length: 12 }, (_, i) => deal("a" + i, { isClosed: true, averageConsumption: 4000, createdAt: "2026-11-05T12:00:00Z" }));
+    const abertas = Array.from({ length: 28 }, (_, i) => deal("b" + i, { averageConsumption: 4000, createdAt: "2026-11-06T12:00:00Z" }));
+    const recentes = Array.from({ length: 10 }, (_, i) => deal("c" + i, { averageConsumption: 4000, createdAt: "2026-12-03T12:00:00Z" }));
+    const r = ticketEConversaoEnergy([...assinados, ...abertas, ...recentes], "2026-12-04");
+    expect(r.origem).toBe("real");
+    expect(r.kwhPorAssinatura).toBe(4000);
+    expect(r.conversao).toBeCloseTo(12 / 40, 6); // as 10 de ontem ainda não tiveram tempo de assinar e ficam de fora
   });
 });

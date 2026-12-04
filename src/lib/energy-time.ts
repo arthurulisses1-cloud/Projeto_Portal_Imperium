@@ -6,7 +6,7 @@
 //  - kWh: consumo médio dos negócios fechados no mês (mesmo critério do Mural e do Pace);
 //  - Faturamento gerado: 80% da primeira fatura de cada venda fechada (100% se o mês passar de 80 mil kWh).
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { metaForecast, metaKwhForecast } from "@/lib/forecast-negocios";
+import { ENERGY_KWH_POR_VENDA, metaForecast, metaKwhForecast } from "@/lib/forecast-negocios";
 import { calcularPace, type PaceCalculado } from "@/lib/pace-negocio";
 import { percentuais } from "@/lib/comissao-negocio";
 import { PCT_VORP_PRIMEIRA_FATURA, pctVorpPrimeiraFatura, primeiraFaturaSunne } from "@/lib/energy-canais";
@@ -121,6 +121,36 @@ export function kwhAssinados(deals: SunneDeal[], ano: number, mes: number, orgId
   return deals
     .filter((d) => doVendedor(d, orgIds) && mesLocal(d.createdAt) === periodo && alcanceDoNegocio(d) >= 5)
     .reduce((s, d) => s + (d.averageConsumption ?? 0), 0);
+}
+
+export type TicketEnergia = {
+  /** kWh por negócio assinado (média de todas as vendas já feitas). */
+  kwhPorAssinatura: number;
+  /** Das contas subidas, a parte que chega ao contrato assinado (0 a 1). */
+  conversao: number;
+  /** Negócios assinados que formaram a média; 0 = valem os números do forecast. */
+  assinados: number;
+  origem: "real" | "forecast";
+};
+
+const MIN_ASSINADOS_TICKET = 10;
+const MIN_SUBIDAS_CONVERSAO = 30;
+/** Conversão de conta subida em assinatura que o forecast supõe (vendas ÷ contas subidas do funil de Dezembro). */
+export const CONVERSAO_FORECAST_ENERGY = 12.6 / 40.4;
+
+/**
+ * Ticket médio de kWh e conversão reais do Energy, de todos os negócios da Sunne (pura). Assinado = chegou à validação ou além
+ * (contrato assinado). O kWh é o consumo médio de cada negócio, contado uma vez. A conversão olha só as contas subidas há 14 dias
+ * ou mais (as recentes ainda não tiveram tempo de assinar). Com pouca venda, vale o forecast.
+ */
+export function ticketEConversaoEnergy(deals: SunneDeal[], hoje: string): TicketEnergia {
+  const doProduto = deals.filter((d) => d.product === PRODUTO_KWH);
+  const assinados = doProduto.filter((d) => alcanceDoNegocio(d) >= 5 && (d.averageConsumption ?? 0) > 0);
+  const kwhPorAssinatura = assinados.length >= MIN_ASSINADOS_TICKET ? assinados.reduce((s, d) => s + (d.averageConsumption ?? 0), 0) / assinados.length : ENERGY_KWH_POR_VENDA;
+  const limite = new Date(Date.parse(hoje + "T12:00:00Z") - 14 * 86400000).toISOString().slice(0, 10);
+  const maduras = doProduto.filter((d) => d.createdAt.slice(0, 10) <= limite);
+  const conversao = maduras.length >= MIN_SUBIDAS_CONVERSAO ? maduras.filter((d) => alcanceDoNegocio(d) >= 5).length / maduras.length : CONVERSAO_FORECAST_ENERGY;
+  return { kwhPorAssinatura, conversao: conversao > 0 ? conversao : CONVERSAO_FORECAST_ENERGY, assinados: assinados.length, origem: assinados.length >= MIN_ASSINADOS_TICKET ? "real" : "forecast" };
 }
 
 export type PessoaEnergia = {
