@@ -144,6 +144,8 @@ export type PainelEsforco = {
   tentativasPorPessoaDia: Record<string, Record<string, number>>;
   /** Por pré-vendas, dia e lista: tentativas, alôs e conexões (mesma atribuição da tabela por pré-vendas). */
   porPessoaDiaLista: PorDiaLista;
+  /** Horário (HH:MM:SS, Brasília) da primeira tentativa de cada pré-vendas em cada dia (mesma atribuição da tabela por pré-vendas). */
+  primeiraPorPessoaDia: Record<string, Record<string, string>>;
   porDiagnostico: { id: string; nome: string; nota: string; ligacoes: number }[];
   porAgente: { agente: string; alos: number; conexoes: number; conversoes: number; dmc: number; faladoTotal: number; faladoMedio: number; faladoMediano: number }[];
   porCampanha: ({ campanha: string } & Contagem)[];
@@ -167,6 +169,26 @@ function somarDias(dia: string, n: number): string {
   const d = new Date(`${dia}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
+}
+
+/** Atalhos de período da página, em dias para trás a partir de hoje (de, até). */
+const ATALHOS: Record<string, [number, number]> = { hoje: [0, 0], ontem: [-1, -1], "7": [-6, 0], "30": [-29, 0] };
+const DIA_ISO = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Período pedido na página: atalho (hoje, ontem, 7, 30 dias) ou datas. O formulário manda o atalho
+ * ativo junto com as datas; se a pessoa mudou as datas, valem as datas (senão o atalho engolia a troca).
+ * Sem nada, hoje. Não aplica o limite de dias nem corta o futuro: isso fica com a página.
+ */
+export function periodoPedido(q: { p?: string; de?: string; ate?: string }, hoje: string): { atalho: string; de: string; ate: string } {
+  const doAtalho = (k: string) => ({ atalho: k, de: somarDias(hoje, ATALHOS[k][0]), ate: somarDias(hoje, ATALHOS[k][1]) });
+  const atalho = q.p && ATALHOS[q.p] ? doAtalho(q.p) : null;
+  if (DIA_ISO.test(q.de ?? "")) {
+    const de = q.de as string;
+    const ate = DIA_ISO.test(q.ate ?? "") ? (q.ate as string) : de;
+    if (!atalho || de !== atalho.de || ate !== atalho.ate) return { atalho: "", de, ate };
+  }
+  return atalho ?? doAtalho("hoje");
 }
 
 export function origemDaLista(slug: string, lista: string | null): string | null {
@@ -202,6 +224,7 @@ export function agregar(slug: string, ligacoes: Ligacao[], de: string, ate: stri
   const pv = new Map<string, { nome: string; temDono: boolean; ligacoes: number; alos: number; conexoes: number }>();
   const porPessoaDia: Record<string, Record<string, number>> = {};
   const porPessoaDiaLista: PorDiaLista = {};
+  const primeira: Record<string, Record<string, string>> = {};
   const diag = new Map(DIAGNOSTICO.map((d) => [d.id, { ...d, ligacoes: 0 }]));
   const agentes = new Map<string, { agente: string; alos: number; conexoes: number; conversoes: number; dmc: number; faladoTotal: number; falados: number[] }>();
   const campanhas = new Map<string, { campanha: string } & Contagem>();
@@ -267,6 +290,9 @@ export function agregar(slug: string, ligacoes: Ligacao[], de: string, ate: stri
       f.ligacoes++;
       if (alo) f.alos++;
       if (con) f.conexoes++;
+      const hora = l.data.slice(11, 19);
+      const doQuem = (primeira[quem] ??= {});
+      if (hora && (!doQuem[l.data.slice(0, 10)] || hora < doQuem[l.data.slice(0, 10)])) doQuem[l.data.slice(0, 10)] = hora;
     }
     if (alo) linhaPv.alos++;
     if (con) linhaPv.conexoes++;
@@ -293,6 +319,7 @@ export function agregar(slug: string, ligacoes: Ligacao[], de: string, ate: stri
     porDiagnostico: Array.from(diag.values()),
     tentativasPorPessoaDia: porPessoaDia,
     porPessoaDiaLista,
+    primeiraPorPessoaDia: primeira,
     porCampanha: Array.from(campanhas.values()).sort((a, b) => b.ligacoes - a.ligacoes),
     porLista: Array.from(listas.values()).sort((a, b) => b.conexoes - a.conexoes || b.ligacoes - a.ligacoes),
     porStatus: lista(status),
@@ -353,6 +380,47 @@ export function linhaDoTempoListas(porDia: Record<string, Record<string, Funil3>
   return { dias, faixas, listas: Array.from(totais.values()).sort((a, b) => b.ligacoes - a.ligacoes || a.lista.localeCompare(b.lista, "pt-BR")) };
 }
 
+// ---------------------------------------------------------------- horário da primeira ligação (por pré-vendas)
+
+export type PrimeiraLigacao = {
+  nome: string;
+  /** dia → segundos desde a meia-noite da primeira tentativa (só os dias em que discou). */
+  porDia: Record<string, number>;
+  dias: number;
+  media: number;
+  mediana: number;
+  maisCedo: number;
+  maisTarde: number;
+};
+
+export const segundosDoDia = (hora: string) => {
+  const [h, m, s] = hora.split(":").map(Number);
+  return (h || 0) * 3600 + (m || 0) * 60 + (s || 0);
+};
+
+/**
+ * Horário da primeira ligação de cada pré-vendas no período: por dia, a média, a mediana e o dia mais
+ * cedo e o mais tarde. Só conta os dias em que ele discou; quem começa mais cedo (pela média) vem primeiro.
+ */
+export function primeiraLigacaoPorPessoa(primeiraPorPessoaDia: Record<string, Record<string, string>>): PrimeiraLigacao[] {
+  return Object.entries(primeiraPorPessoaDia)
+    .map(([nome, dias]) => {
+      const porDia = Object.fromEntries(Object.entries(dias).map(([d, h]) => [d, segundosDoDia(h)]));
+      const v = Object.values(porDia);
+      return {
+        nome,
+        porDia,
+        dias: v.length,
+        media: v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : 0,
+        mediana: mediana(v),
+        maisCedo: v.length ? Math.min(...v) : 0,
+        maisTarde: v.length ? Math.max(...v) : 0,
+      };
+    })
+    .filter((p) => p.dias > 0)
+    .sort((a, b) => a.media - b.media || a.nome.localeCompare(b.nome, "pt-BR"));
+}
+
 // ---------------------------------------------------------------- leitura (com cache curto)
 
 const cache = new Map<string, { ate: number; ligacoes: Ligacao[] }>();
@@ -393,7 +461,8 @@ export async function buscarLigacoes(slug: string, de: string, ate: string, hoje
 // qualificação; `manual` fica de fora, pode vir com horas de modo manual esquecido aberto). Pausa não
 // soma tempo nenhum. Tempo ativo no discador = esperando + falando + pós-ligação. Mesma conta do painel antigo.
 
-export type LinhaAtividade = { agenteId: number | null; esperando: number; falando: number; pos: number };
+/** Uma linha por agente, campanha e hora: `dia` é a data (Brasília) da hora medida. */
+export type LinhaAtividade = { agenteId: number | null; agente: string | null; dia: string; esperando: number; falando: number; pos: number };
 export type Atividade = { esperando: number; falando: number; pos: number; ativo: number };
 
 export function somarAtividade(linhas: LinhaAtividade[], agentes: Set<number> | null): Atividade {
@@ -427,11 +496,78 @@ export async function buscarAtividade(slug: string, de: string, ate: string, hoj
     return (json.data ?? []).map((l) => {
       const ag = l.agent as { id?: unknown } | undefined;
       const s = (v: unknown) => segundos(typeof v === "string" ? v : null);
-      return { agenteId: Number(ag?.id) || null, esperando: s(l.idle), falando: s(l.speaking), pos: s(l.acw) };
+      const nome = (l.agent as { name?: unknown } | undefined)?.name;
+      return { agenteId: Number(ag?.id) || null, agente: texto(nome), dia: String(l.date ?? "").slice(0, 10), esperando: s(l.idle), falando: s(l.speaking), pos: s(l.acw) };
     });
   };
   for (let i = 0; i < ids.length; i += PARALELO) for (const lote of await Promise.all(ids.slice(i, i + PARALELO).map(umaCampanha))) linhas.push(...lote);
   cacheAtividade.set(chave, { ate: Date.now() + (ate >= hoje ? TTL_HOJE_MS : TTL_PASSADO_MS), linhas });
   if (cacheAtividade.size > 30) cacheAtividade.delete(cacheAtividade.keys().next().value as string);
+  return linhas;
+}
+
+// ---------------------------------------------------------------- tempo logado por dia (histórico)
+// O mesmo `agents/metrics`, mas dia a dia e por pré-vendas: só esperando (idle) e falando (speaking).
+// O pós-ligação (acw, na tela de qualificação) e o modo manual ficam de fora.
+
+/** Início do histórico do gráfico de tempo logado (o 3C Plus entrou nas duas B.U.s em novembro). */
+export const INICIO_TEMPO_LOGADO = "2026-11-01";
+
+export type TempoDoDia = { esperando: number; falando: number };
+/** pré-vendas → dia → tempo (segundos). */
+export type TempoPorPessoaDia = Record<string, Record<string, TempoDoDia>>;
+
+/** Soma esperando e falando por agente e dia; com `agentes` (nomes), só eles. Linha sem nome ou sem data fica de fora. */
+export function tempoPorPessoaDia(linhas: LinhaAtividade[], agentes: Set<string> | null): TempoPorPessoaDia {
+  const r: TempoPorPessoaDia = {};
+  for (const l of linhas) {
+    if (!l.agente || !DIA_ISO.test(l.dia) || (agentes && !agentes.has(l.agente))) continue;
+    if (l.esperando + l.falando <= 0) continue;
+    const t = ((r[l.agente] ??= {})[l.dia] ??= { esperando: 0, falando: 0 });
+    t.esperando += l.esperando;
+    t.falando += l.falando;
+  }
+  return r;
+}
+
+/** Meses (de, até) que cobrem o período, para não pedir ao 3C mais de um mês por vez. */
+export function mesesDoPeriodo(de: string, ate: string): [string, string][] {
+  const r: [string, string][] = [];
+  for (let ini = de; ini <= ate; ) {
+    const [a, m] = ini.split("-").map(Number);
+    const fimDoMes = new Date(Date.UTC(a, m, 0)).toISOString().slice(0, 10);
+    const fim = fimDoMes < ate ? fimDoMes : ate;
+    r.push([ini, fim]);
+    ini = somarDias(fim, 1);
+  }
+  return r;
+}
+
+const cacheCampanhas = new Map<string, { ate: number; ids: { id: number; nome: string }[] }>();
+
+/** Todas as campanhas da conta no 3C (inclusive pausadas), para o histórico não depender das ligações do período. */
+export async function buscarCampanhas(slug: string): Promise<{ id: number; nome: string }[]> {
+  const cfg = TRESC_POR_NEGOCIO[slug];
+  const token = cfg ? process.env[cfg.tokenEnv] : undefined;
+  if (!token) return [];
+  const guardado = cacheCampanhas.get(slug);
+  if (guardado && guardado.ate > Date.now()) return guardado.ids;
+  const ids: { id: number; nome: string }[] = [];
+  for (let n = 1, total = 1; n <= total && n <= 10; n++) {
+    const qs = new URLSearchParams({ api_token: token, per_page: "100", page: String(n) });
+    const res = await fetch(`${BASE}/campaigns?${qs}`, { headers: { Accept: "application/json" }, cache: "no-store" });
+    if (!res.ok) throw new Error(`3C Plus respondeu ${res.status} nas campanhas`);
+    const json = (await res.json()) as { data?: Bruta[]; meta?: { pagination?: { total_pages?: number } } };
+    for (const c of json.data ?? []) if (Number(c.id)) ids.push({ id: Number(c.id), nome: texto(c.name) ?? `Campanha ${c.id}` });
+    total = Number(json.meta?.pagination?.total_pages ?? 1);
+  }
+  cacheCampanhas.set(slug, { ate: Date.now() + TTL_PASSADO_MS, ids });
+  return ids;
+}
+
+/** Tempo dos agentes em todas as campanhas, de `de` até hoje, um mês por vez (cada mês com o cache de buscarAtividade). */
+export async function buscarAtividadeHistorico(slug: string, de: string, hoje: string, campanhas: number[]): Promise<LinhaAtividade[]> {
+  const linhas: LinhaAtividade[] = [];
+  for (const [ini, fim] of mesesDoPeriodo(de, hoje)) linhas.push(...(await buscarAtividade(slug, ini, fim, hoje, campanhas)));
   return linhas;
 }

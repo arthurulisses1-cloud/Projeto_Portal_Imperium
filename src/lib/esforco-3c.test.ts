@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agregar, enxugar, origemDaLista, type Ligacao } from "./esforco-3c";
+import { agregar, enxugar, origemDaLista, primeiraLigacaoPorPessoa, type Ligacao } from "./esforco-3c";
 import { contarAlosConexoes } from "./integracoes/tresc";
 
 const bruta = (p: Record<string, unknown>) => ({
@@ -74,8 +74,8 @@ describe("utilização do pré-vendas", () => {
   it("tempo ativo = esperando + falando + pós-ligação, filtrando pelos agentes", async () => {
     const { somarAtividade } = await import("./esforco-3c");
     const linhas = [
-      { agenteId: 1, esperando: 600, falando: 1200, pos: 300 },
-      { agenteId: 2, esperando: 100, falando: 50, pos: 10 },
+      { agenteId: 1, agente: "A", dia: "2026-11-10", esperando: 600, falando: 1200, pos: 300 },
+      { agenteId: 2, agente: "B", dia: "2026-11-10", esperando: 100, falando: 50, pos: 10 },
     ];
     expect(somarAtividade(linhas, null)).toEqual({ esperando: 700, falando: 1250, pos: 310, ativo: 2260 });
     expect(somarAtividade(linhas, new Set([1]))).toEqual({ esperando: 600, falando: 1200, pos: 300, ativo: 2100 });
@@ -192,5 +192,91 @@ describe("listas ao longo do tempo por pré-vendas", () => {
       { lista: "X1", dias: 3, ligacoes: 170, alos: 17, conexoes: 2 },
     ]);
     expect(linhaDoTempoListas({}, periodo)).toEqual({ dias: [], faixas: [], listas: [] });
+  });
+});
+
+describe("período pedido na página", () => {
+  it("atalho sozinho, datas sozinhas e o atalho que vem junto do formulário", async () => {
+    const { periodoPedido } = await import("./esforco-3c");
+    const hoje = "2026-11-22";
+    expect(periodoPedido({}, hoje)).toEqual({ atalho: "hoje", de: hoje, ate: hoje });
+    expect(periodoPedido({ p: "7" }, hoje)).toEqual({ atalho: "7", de: "2026-11-16", ate: hoje });
+    expect(periodoPedido({ p: "ontem" }, hoje)).toEqual({ atalho: "ontem", de: "2026-11-21", ate: "2026-11-21" });
+    expect(periodoPedido({ de: "2026-11-01", ate: "2026-11-22" }, hoje)).toEqual({ atalho: "", de: "2026-11-01", ate: "2026-11-22" });
+    // Estava em "Hoje", trocou as datas e clicou em Atualizar/Aplicar: valem as datas.
+    expect(periodoPedido({ p: "hoje", de: "2026-11-01", ate: "2026-11-22" }, hoje)).toEqual({ atalho: "", de: "2026-11-01", ate: "2026-11-22" });
+    // Não mexeu nas datas: continua no atalho.
+    expect(periodoPedido({ p: "7", de: "2026-11-16", ate: hoje }, hoje)).toEqual({ atalho: "7", de: "2026-11-16", ate: hoje });
+    // Só a data inicial: um dia; atalho desconhecido ou data inválida: hoje.
+    expect(periodoPedido({ de: "2026-11-05" }, hoje)).toEqual({ atalho: "", de: "2026-11-05", ate: "2026-11-05" });
+    expect(periodoPedido({ p: "xyz", de: "05/11" }, hoje)).toEqual({ atalho: "hoje", de: hoje, ate: hoje });
+  });
+});
+
+describe("horário da primeira ligação", () => {
+  const ligs = [
+    bruta({ call_date: "2026-11-10 09:12:30" }),
+    // tentativa do discador sem agente, mais cedo: conta para o dono da campanha
+    bruta({ call_date: "2026-11-10 08:47:05", agent: "-", has_agent: false, speaking_with_agent_time: "00:00:00" }),
+    bruta({ call_date: "2026-11-11 10:00:00" }),
+    bruta({ call_date: "2026-11-11 08:30:00", agent: "Vinicius Ferreira", campaign: "Vinicius Ferreira" }),
+    // campanha sem dono: fica de fora
+    bruta({ call_date: "2026-11-11 07:00:00", agent: "-", has_agent: false, campaign: "Campanha Geral" }),
+  ].map(enxugar);
+
+  it("pega a tentativa mais cedo de cada pré-vendas por dia, incluindo as do discador", () => {
+    const p = agregar("vorp", ligs, "2026-11-10", "2026-11-11", {}, 60);
+    expect(p.primeiraPorPessoaDia).toEqual({
+      "Marcus Ryquelme": { "2026-11-10": "08:47:05", "2026-11-11": "10:00:00" },
+      "Vinicius Ferreira": { "2026-11-11": "08:30:00" },
+    });
+  });
+
+  it("resume média, mediana, mais cedo e mais tarde, e ordena de quem começa mais cedo", () => {
+    const p = agregar("vorp", ligs, "2026-11-10", "2026-11-11", {}, 60);
+    const r = primeiraLigacaoPorPessoa(p.primeiraPorPessoaDia);
+    expect(r.map((x) => x.nome)).toEqual(["Vinicius Ferreira", "Marcus Ryquelme"]);
+    const marcus = r[1];
+    expect(marcus.dias).toBe(2);
+    expect(marcus.maisCedo).toBe(8 * 3600 + 47 * 60 + 5);
+    expect(marcus.maisTarde).toBe(10 * 3600);
+    expect(marcus.media).toBe(Math.round((8 * 3600 + 47 * 60 + 5 + 10 * 3600) / 2));
+  });
+
+  it("respeita o filtro de pré-vendas", () => {
+    const p = agregar("vorp", ligs, "2026-11-10", "2026-11-11", { agentes: ["Vinicius Ferreira"] }, 60);
+    expect(Object.keys(p.primeiraPorPessoaDia)).toEqual(["Vinicius Ferreira"]);
+  });
+});
+
+describe("tempo logado por dia", () => {
+  it("soma esperando e falando por pré-vendas e dia, sem o pós-ligação", async () => {
+    const { tempoPorPessoaDia } = await import("./esforco-3c");
+    const linhas = [
+      { agenteId: 1, agente: "Marcus", dia: "2026-11-10", esperando: 1800, falando: 600, pos: 900 },
+      { agenteId: 1, agente: "Marcus", dia: "2026-11-10", esperando: 1200, falando: 300, pos: 400 },
+      { agenteId: 1, agente: "Marcus", dia: "2026-11-11", esperando: 100, falando: 0, pos: 50 },
+      { agenteId: 2, agente: "Jorge", dia: "2026-11-10", esperando: 500, falando: 200, pos: 0 },
+      { agenteId: 2, agente: "Jorge", dia: "2026-11-12", esperando: 0, falando: 0, pos: 300 },
+      { agenteId: null, agente: null, dia: "2026-11-10", esperando: 999, falando: 999, pos: 0 },
+    ];
+    expect(tempoPorPessoaDia(linhas, null)).toEqual({
+      Marcus: { "2026-11-10": { esperando: 3000, falando: 900 }, "2026-11-11": { esperando: 100, falando: 0 } },
+      Jorge: { "2026-11-10": { esperando: 500, falando: 200 } },
+    });
+    expect(Object.keys(tempoPorPessoaDia(linhas, new Set(["Jorge"])))).toEqual(["Jorge"]);
+  });
+
+  it("divide o período em meses", async () => {
+    const { mesesDoPeriodo } = await import("./esforco-3c");
+    expect(mesesDoPeriodo("2026-11-01", "2026-12-04")).toEqual([
+      ["2026-11-01", "2026-11-30"],
+      ["2026-12-01", "2026-12-04"],
+    ]);
+    expect(mesesDoPeriodo("2026-12-15", "2027-02-10")).toEqual([
+      ["2026-12-15", "2026-12-31"],
+      ["2027-01-01", "2027-01-31"],
+      ["2027-02-01", "2027-02-10"],
+    ]);
   });
 });
