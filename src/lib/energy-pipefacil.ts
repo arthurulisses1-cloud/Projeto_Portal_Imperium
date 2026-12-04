@@ -12,14 +12,16 @@ import { perfilDoNomeCrm } from "@/lib/perfil-crm";
 import type { SunneDeal } from "@/lib/sunne";
 
 const SLUG = "vorp-energy";
+/** O que se precisa de um negócio da Sunne para reconhecer o mesmo lead. */
+type NegocioSunneMin = { identidade?: SunneDeal["identidade"]; createdAt?: string };
 const norm = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase();
 
 export type ContaPipefacil = {
   dealId: string;
   /** Primeiro dia (Brasília) em que chegou em Conta Coletada ou além, ou em que foi perdido por conta inviável. */
   dia: string;
-  /** true = o dia é o da perda por conta inviável (veio antes de qualquer chegada). */
-  porPerda: boolean;
+  /** true = o lead foi perdido por motivo de conta inviável (baixa renda, consumo baixo…): é conta inválida, tenha passado ou não por Conta Coletada. */
+  inviavel: boolean;
   profileId: string | null;
   identidade: IdentidadeLead;
 };
@@ -48,11 +50,11 @@ async function lerContasPipefacil(): Promise<ContaPipefacil[]> {
   const perdaDia = new Map<string, string>();
   for (const l of ((estado?.valor as PerdidosGravados | null)?.leads ?? [])) if (l.motivo && motivos.has(norm(l.motivo)) && l.perdidoEm >= desde.slice(0, 10)) perdaDia.set(l.id, l.perdidoEm);
 
-  const dias = new Map<string, { dia: string; porPerda: boolean }>();
-  chegada.forEach((t, id) => dias.set(id, { dia: dataBR(t), porPerda: false }));
+  const dias = new Map<string, { dia: string; inviavel: boolean }>();
+  chegada.forEach((t, id) => dias.set(id, { dia: dataBR(t), inviavel: perdaDia.has(id) }));
   perdaDia.forEach((dia, id) => {
     const a = dias.get(id);
-    if (!a || dia < a.dia) dias.set(id, { dia, porPerda: true });
+    if (!a || dia < a.dia) dias.set(id, { dia, inviavel: true });
   });
   const ids = Array.from(dias.keys());
   // Usuário do Pipefácil → perfil do portal: pelo e-mail de login (perfis) e, na falta, pelo nome do usuário (membros).
@@ -75,7 +77,7 @@ async function lerContasPipefacil(): Promise<ContaPipefacil[]> {
       out.push({
         dealId: d.deal_id as string,
         dia: m.dia,
-        porPerda: m.porPerda,
+        inviavel: m.inviavel,
         profileId: d.responsavel_user_id ? perfilDoUsuario(d.responsavel_user_id as string) : null,
         identidade: { telefoneHash: (d.telefone_hash as string | null) ?? null, nomeTokens: (d.nome_tokens as string[] | null) ?? [] },
       });
@@ -88,23 +90,30 @@ async function lerContasPipefacil(): Promise<ContaPipefacil[]> {
 export const contasPipefacilEmCache = unstable_cache(lerContasPipefacil, ["energy-contas-pipefacil-v1"], { revalidate: 60, tags: ["sunne", "pipefacil"] });
 
 /**
- * Contas subidas pelo Pipefácil por pessoa num período (prefixo de data: "2026-12-03" ou "2026-12"), sem as que a Sunne já conta
- * (mesmo telefone e nome em comum com um negócio da Sunne). `perdidas` = quantas dessas são conta inviável mandada para a perda.
+ * Contas do Inside Sales por pessoa num período (prefixo de data: "2026-12-03" ou "2026-12"). `total` = contas que a Sunne ainda não conta
+ * (mesmo telefone e nome em comum com um negócio da Sunne = já contado lá). `invalidas` = dessas, as perdidas por conta inviável.
+ * `reclassificadas` = contas que a Sunne já conta como subidas mas o Pipefácil perdeu por motivo inviável: saem das válidas e viram
+ * inválidas (o total de subidas não muda).
  */
-export function contasPipefacilPorPessoa(contas: ContaPipefacil[], negociosSunne: Pick<SunneDeal, "identidade">[], periodo: string): Map<string, { total: number; perdidas: number }> {
-  const porTelefone = new Map<string, IdentidadeLead[]>();
+export function contasPipefacilPorPessoa(contas: ContaPipefacil[], negociosSunne: NegocioSunneMin[], periodo: string): Map<string, { total: number; invalidas: number; reclassificadas: number }> {
+  const porTelefone = new Map<string, NegocioSunneMin[]>();
   for (const d of negociosSunne) {
     const t = d.identidade?.telefoneHash;
-    if (t) porTelefone.set(t, [...(porTelefone.get(t) ?? []), d.identidade!]);
+    if (t) porTelefone.set(t, [...(porTelefone.get(t) ?? []), d]);
   }
-  const out = new Map<string, { total: number; perdidas: number }>();
+  const out = new Map<string, { total: number; invalidas: number; reclassificadas: number }>();
   for (const c of contas) {
-    if (!c.profileId || !c.dia.startsWith(periodo)) continue;
-    const iguais = c.identidade.telefoneHash ? porTelefone.get(c.identidade.telefoneHash) ?? [] : [];
-    if (iguais.some((s) => { const r = casarLeads(c.identidade, s); return r === "forte" || r === "provavel"; })) continue;
-    const atual = out.get(c.profileId) ?? { total: 0, perdidas: 0 };
-    atual.total += 1;
-    if (c.porPerda) atual.perdidas += 1;
+    if (!c.profileId) continue;
+    const iguais = (c.identidade.telefoneHash ? porTelefone.get(c.identidade.telefoneHash) ?? [] : []).filter((s) => { const r = casarLeads(c.identidade, s.identidade!); return r === "forte" || r === "provavel"; });
+    const atual = out.get(c.profileId) ?? { total: 0, invalidas: 0, reclassificadas: 0 };
+    if (iguais.length > 0) {
+      // Já conta na Sunne: se o Pipefácil perdeu o lead por conta inviável, a conta da Sunne passa de válida para inválida.
+      if (c.inviavel && iguais.some((s) => !s.createdAt || s.createdAt.startsWith(periodo) || c.dia.startsWith(periodo))) atual.reclassificadas += 1;
+      else continue;
+    } else if (c.dia.startsWith(periodo)) {
+      atual.total += 1;
+      if (c.inviavel) atual.invalidas += 1;
+    } else continue;
     out.set(c.profileId, atual);
   }
   return out;

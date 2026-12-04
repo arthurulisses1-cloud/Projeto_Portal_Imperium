@@ -149,16 +149,16 @@ export async function buscarQuadroVista(admin: SupabaseClient, slug: string, ctx
 
   if (slug === "vorp-energy") {
     const painel = await buscarPainelEnergia(admin, ctx, { incluirHead: true });
-    // Válidas = contas que subiram na Sunne mais os leads do Inside Sales em Conta Coletada que a Sunne ainda não conta. Inválidas = as
-    // que o time viu que não serviam e mandou direto para a perda no Pipefácil (motivos de conta inviável); somadas, são as contas subidas.
+    // Válidas = contas que subiram (Sunne e Inside Sales em Conta Coletada) e não foram perdidas por motivo inviável. Inválidas = as perdidas
+    // por motivo de conta inviável (baixa renda, consumo baixo…), tenham passado ou não por Conta Coletada; somadas, são as contas subidas.
     const mesChave = `${ctx.ano}-${String(ctx.mes).padStart(2, "0")}`;
     const rede = await redeSunneEmCache();
     const pipefacil = contasPipefacilPorPessoa(await contasPipefacilEmCache(), rede.deals, mesChave);
     quadro.contas = painel.pessoas
       .map((p) => {
-        const doPipefacil = pipefacil.get(p.id) ?? { total: 0, perdidas: 0 };
-        const inval = doPipefacil.perdidas;
-        const validas = p.funil.subidas + doPipefacil.total - inval;
+        const doPipefacil = pipefacil.get(p.id) ?? { total: 0, invalidas: 0, reclassificadas: 0 };
+        const inval = doPipefacil.invalidas + doPipefacil.reclassificadas;
+        const validas = p.funil.subidas - doPipefacil.reclassificadas + doPipefacil.total - doPipefacil.invalidas;
         return { id: p.id, nome: p.nome, avatar: avatar(p.id), subidas: validas + inval, validas, invalidas: inval };
       })
       .sort((a, b) => b.subidas - a.subidas || a.nome.localeCompare(b.nome, "pt-BR"));
