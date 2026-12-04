@@ -8,7 +8,7 @@ import { vinculoCloser } from "@/lib/closer-negocio";
 import { ehGestorDeSdrs } from "@/lib/sdr-negocio";
 import { COOKIE_NEGOCIO, NEGOCIO_COR, buscarNegociosVisiveis, negocioEmFoco, nomeEquipe } from "@/lib/negocios";
 import { TRESC_POR_NEGOCIO } from "@/lib/integracoes/config";
-import { INICIO_TEMPO_LOGADO, MAX_DIAS, agregar, buscarAtividade, buscarAtividadeHistorico, buscarCampanhas, buscarLigacoes, tempoPorPessoaDia, type TempoPorPessoaDia, linhaDoTempoListas, periodoPedido, primeiraLigacaoPorPessoa, somarAtividade, type Atividade, type PainelEsforco, type PrimeiraLigacao } from "@/lib/esforco-3c";
+import { INICIO_TEMPO_LOGADO, MAX_DIAS, agregar, buscarAtividade, buscarAtividadeHistorico, buscarCampanhas, buscarLigacoes, nomesDosAgentes, somarAgendamentos, tempoPorPessoaDia, type TempoPorPessoaDia, linhaDoTempoListas, periodoPedido, primeiraLigacaoPorPessoa, somarAtividade, type Atividade, type PainelEsforco, type PrimeiraLigacao } from "@/lib/esforco-3c";
 import { ListasPorPreVendas } from "@/components/esforco/ListasPorPreVendas";
 import { TempoLogadoDiario } from "@/components/esforco/TempoLogadoDiario";
 import { PARAMETROS } from "@/lib/forecast-negocios";
@@ -154,7 +154,27 @@ export default async function Esforco3cPage({ searchParams }: { searchParams: Pa
           )
         : todas.map((c) => c.id);
       const linhas = await buscarAtividadeHistorico(atual.slug, INICIO_TEMPO_LOGADO, hoje, ids);
-      tempoLogado = tempoPorPessoaDia(linhas, filtro.agentes.length ? new Set(filtro.agentes) : null);
+      const soAgentes = filtro.agentes.length ? new Set(filtro.agentes) : null;
+      const porPessoa = tempoPorPessoaDia(linhas, soAgentes);
+      // Agendamentos do Outbound de cada pré-vendas por dia (o mesmo realizado do funil do Dashboard).
+      const usuarioPorAgente = TRESC_POR_NEGOCIO[atual.slug].agentes ?? {};
+      const etapasPv = Array.from(new Set(Object.values(usuarioPorAgente))).map((u) => `pv:${u}:reunioes_agendadas`);
+      const funil: { data: string; etapa: string; quantidade: number }[] = [];
+      if (etapasPv.length) {
+        const { data, error } = await supabase
+          .from("funil_realizado")
+          .select("data, etapa, quantidade")
+          .eq("negocio_id", atual.id)
+          .eq("canal", "outbound")
+          .eq("fonte", "pipefacil")
+          .in("etapa", etapasPv)
+          .gte("data", INICIO_TEMPO_LOGADO)
+          .lte("data", hoje)
+          .range(0, 9999);
+        if (error) console.error("esforço 3C (agendamentos):", error.message);
+        for (const r of data ?? []) funil.push({ data: r.data, etapa: r.etapa, quantidade: Number(r.quantidade) });
+      }
+      tempoLogado = somarAgendamentos(porPessoa, funil, usuarioPorAgente, nomesDosAgentes(linhas), soAgentes);
     } catch (e) {
       console.error("esforço 3C (tempo logado):", e);
     }

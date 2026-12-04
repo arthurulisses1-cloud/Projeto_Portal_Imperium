@@ -261,10 +261,30 @@ describe("tempo logado por dia", () => {
       { agenteId: null, agente: null, dia: "2026-11-10", esperando: 999, falando: 999, pos: 0 },
     ];
     expect(tempoPorPessoaDia(linhas, null)).toEqual({
-      Marcus: { "2026-11-10": { esperando: 3000, falando: 900 }, "2026-11-11": { esperando: 100, falando: 0 } },
-      Jorge: { "2026-11-10": { esperando: 500, falando: 200 } },
+      Marcus: { "2026-11-10": { esperando: 3000, falando: 900, agendamentos: 0 }, "2026-11-11": { esperando: 100, falando: 0, agendamentos: 0 } },
+      Jorge: { "2026-11-10": { esperando: 500, falando: 200, agendamentos: 0 } },
     });
     expect(Object.keys(tempoPorPessoaDia(linhas, new Set(["Jorge"])))).toEqual(["Jorge"]);
+  });
+
+  it("soma os agendamentos do Outbound de cada pré-vendas pelo usuário do Pipefácil", async () => {
+    const { tempoPorPessoaDia, nomesDosAgentes, somarAgendamentos } = await import("./esforco-3c");
+    const linhas = [
+      { agenteId: 1, agente: "Marcus", dia: "2026-11-10", esperando: 1800, falando: 600, pos: 0 },
+      { agenteId: 2, agente: "Jorge", dia: "2026-11-10", esperando: 500, falando: 200, pos: 0 },
+    ];
+    const funil = [
+      { data: "2026-11-10", etapa: "pv:u1:reunioes_agendadas", quantidade: 2 },
+      { data: "2026-11-10", etapa: "pv:u1:reunioes_realizadas", quantidade: 5 },
+      { data: "2026-11-12", etapa: "pv:u2:reunioes_agendadas", quantidade: 1 },
+      { data: "2026-11-10", etapa: "pv:u9:reunioes_agendadas", quantidade: 4 },
+      { data: "2026-11-10", etapa: "reunioes_agendadas", quantidade: 7 },
+    ];
+    const r = somarAgendamentos(tempoPorPessoaDia(linhas, null), funil, { 1: "u1", 2: "u2" }, nomesDosAgentes(linhas), null);
+    expect(r.Marcus["2026-11-10"]).toEqual({ esperando: 1800, falando: 600, agendamentos: 2 });
+    expect(r.Jorge["2026-11-12"]).toEqual({ esperando: 0, falando: 0, agendamentos: 1 });
+    const so = somarAgendamentos(tempoPorPessoaDia(linhas, new Set(["Marcus"])), funil, { 1: "u1", 2: "u2" }, nomesDosAgentes(linhas), new Set(["Marcus"]));
+    expect(Object.keys(so)).toEqual(["Marcus"]);
   });
 
   it("divide o período em meses", async () => {
