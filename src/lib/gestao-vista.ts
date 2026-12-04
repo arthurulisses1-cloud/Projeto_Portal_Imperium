@@ -1,7 +1,7 @@
 // Gestão à vista por negócio (TV do time): compromisso do dia lançado x realizado de cada pessoa, o que o negócio produz no mês
 // e os tops. Reúne as mesmas fontes dos painéis dos negócios (Sunne no Energy, leads no Finance, CRM e vendas no Match e na Acrópole).
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { buscarCompromissosDosTimes } from "@/lib/compromisso-time";
+import { buscarCompromissosDosTimesPace } from "@/lib/compromisso-pace";
 import { buscarPainelEnergia } from "@/lib/energy-time";
 import { redeSunneEmCache } from "@/lib/sunne";
 import { buscarPaceNegocios, limitesDoMes } from "@/lib/pace-negocio";
@@ -82,7 +82,7 @@ export type ConsolidadoVista = {
 
 export async function buscarConsolidadoVista(admin: SupabaseClient, slugs: readonly string[], hoje: string): Promise<ConsolidadoVista[]> {
   const [times, { data: negocios }] = await Promise.all([
-    buscarCompromissosDosTimes(admin, hoje),
+    buscarCompromissosDosTimesPace(admin, hoje),
     admin.from("negocios").select("slug, nome, equipe_nome, equipe_bandeira").in("slug", slugs as string[]),
   ]);
   const info = new Map((negocios ?? []).map((n) => [n.slug as string, n]));
@@ -119,7 +119,7 @@ export function topN(itens: { nome: string; avatar: string | null; valor: number
 export async function buscarQuadroVista(admin: SupabaseClient, slug: string, ctx: { ano: number; mes: number; hoje: string }): Promise<QuadroVista | null> {
   const { data: negocio } = await admin.from("negocios").select("id, slug, nome, equipe_nome, equipe_bandeira").eq("slug", slug).maybeSingle();
   if (!negocio) return null;
-  const [times, { data: perfis }] = await Promise.all([buscarCompromissosDosTimes(admin, ctx.hoje), admin.from("profiles").select("id, full_name, avatar_url, role, ativo, nomes_planilha")]);
+  const [times, { data: perfis }] = await Promise.all([buscarCompromissosDosTimesPace(admin, ctx.hoje), admin.from("profiles").select("id, full_name, avatar_url, role, ativo, nomes_planilha")]);
   const avatarPorId = new Map((perfis ?? []).map((p) => [p.id as string, (p.avatar_url as string | null) ?? null]));
   const todosPerfis = (perfis ?? []).map((p) => ({ id: p.id as string, nome: p.full_name as string, apelidos: (p.nomes_planilha as string[] | null) ?? [] }));
   const avatar = (id: string) => avatarPorId.get(id) ?? null;

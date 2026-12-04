@@ -11,17 +11,12 @@ import { hojeBR, amanhaBR, paraDataUTC } from "@/lib/data-br";
 import { buscarSubidos } from "@/lib/subidos";
 import { IconFlame, IconCheck, IconAlert } from "@/components/ui/icons";
 import { Badge } from "@/components/ui/Badge";
-import CompromissoKpis from "@/components/CompromissoKpis";
+import CompromissoPace from "@/components/CompromissoPace";
 import { buscarContextoKpis, buscarLinhasKpis } from "@/lib/compromisso-kpis";
-import { realizadoAutomaticoHoje } from "@/lib/compromisso-time";
+import { compromissosPaceEmCache } from "@/lib/compromisso-pace";
 import { buscarPainelCloser, vinculoCloser } from "@/lib/closer-negocio";
 import { createAdminClient } from "@/lib/supabase/admin";
 import CompromissoCloser from "@/components/negocio/CompromissoCloser";
-import CompromissoBdr from "@/components/negocio/CompromissoBdr";
-import CompromissoMatchExecutivo from "@/components/negocio/CompromissoMatchExecutivo";
-import CompromissoEnergia from "@/components/negocio/CompromissoEnergia";
-import { buscarCompromissoEnergia, vinculoEnergia } from "@/lib/energy-time";
-import { vinculoPreVendas } from "@/lib/sdr-negocio";
 
 type CompromissoRow = StreakRow;
 
@@ -62,71 +57,44 @@ export default async function CompromissoPage() {
 
   const hoje = hojeBR();
 
-  // Closer da Acrópole (Vorp): compromisso automático (reuniões realizadas ÷ previstas do dia e vendas).
+  // Compromisso do dia pelo pace (todos os negócios): nada para lançar, a meta de cada indicador é o que falta para o ritmo do mês.
   {
-    const closerVorp = await vinculoCloser(supabase, meId);
-    if (closerVorp) {
-      try {
-        const painel = await buscarPainelCloser(createAdminClient(), closerVorp, { id: meId, nome: viewer.effectiveNome }, { ano: Number(hoje.slice(0, 4)), mes: Number(hoje.slice(5, 7)), hoje });
-        // Match Sales: o executivo digita o compromisso de reuniões agendadas, recebido e MRR (o realizado de vendas é automático).
-        if (closerVorp.slug === "matchsales") {
-          const linhasMatch = await buscarLinhasKpis(supabase, meId, closerVorp.id, hoje);
-          return <CompromissoMatchExecutivo painel={painel} hoje={hoje} negocioId={closerVorp.id} linhas={linhasMatch} />;
-        }
-        return <CompromissoCloser painel={painel} hoje={hoje} />;
-      } catch (e) {
-        console.error("Compromisso do closer falhou", e);
-      }
+    const ctxKpis = await buscarContextoKpis(supabase, meId);
+    let meu: Awaited<ReturnType<typeof compromissosPaceEmCache>>[string] | undefined;
+    try {
+      meu = (await compromissosPaceEmCache(hoje))[meId];
+    } catch (e) {
+      console.error("Compromisso por pace falhou", e);
     }
-  }
-
-  // Executivo do Maximus Energy: contas subidas, assinaturas e kWh gerado (realizado automático da Sunne).
-  {
-    const energia = await vinculoEnergia(supabase, meId);
-    if (energia && energia.cargo !== "head") {
-      try {
-        const [real, linhas] = await Promise.all([buscarCompromissoEnergia(createAdminClient(), meId, hoje), buscarLinhasKpis(supabase, meId, energia.id, hoje)]);
-        // Mantém o realizado gravado de hoje em dia com a Sunne (o histórico "Últimos dias" lê daqui).
-        const valores: Record<string, number> = { contas_subidas: real.contasSubidas, assinaturas: real.assinaturas ?? 0, kwh_gerado: real.kwh ?? 0 };
-        if (viewer.authUserId === meId) {
-          await Promise.all(
-            linhas
-              .filter((l) => l.data === hoje && l.chave in valores && (l.chave !== "assinaturas" || real.assinaturas !== null) && (l.chave !== "kwh_gerado" || real.kwh !== null))
-              .map((l) => supabase.from("compromisso_kpis").update({ realizado: valores[l.chave] }).eq("profile_id", meId).eq("negocio_id", energia.id).eq("data", hoje).eq("chave", l.chave)),
+    if (meu) {
+      const historico = await buscarLinhasKpis(supabase, meId, meu.negocioId, new Date(Date.now() - 20 * 86400000).toISOString().slice(0, 10));
+      const { data: neg } = await supabase.from("negocios").select("nome, equipe_nome").eq("id", meu.negocioId).maybeSingle();
+      const pagina = <CompromissoPace negocioNome={(neg?.equipe_nome as string | null) || (neg?.nome as string) || ""} cargo={meu.cargo} hoje={hoje} kpis={meu.kpis} historico={historico} />;
+      // Closer da Acrópole: além do pace, a agenda de reuniões do dia.
+      const closerVorp = await vinculoCloser(supabase, meId);
+      if (closerVorp && closerVorp.slug === "vorp") {
+        try {
+          const painel = await buscarPainelCloser(createAdminClient(), closerVorp, { id: meId, nome: viewer.effectiveNome }, { ano: Number(hoje.slice(0, 4)), mes: Number(hoje.slice(5, 7)), hoje });
+          return (
+            <>
+              {pagina}
+              <CompromissoCloser painel={painel} hoje={hoje} />
+            </>
           );
+        } catch (e) {
+          console.error("Agenda do closer falhou", e);
         }
-        const historico = await buscarLinhasKpis(supabase, meId, energia.id, new Date(Date.now() - 20 * 86400000).toISOString().slice(0, 10));
-        return <CompromissoEnergia hoje={hoje} real={real} linhas={historico.map((l) => (l.data === hoje && l.chave in valores ? { ...l, realizado: valores[l.chave] } : l))} />;
-      } catch (e) {
-        console.error("Compromisso do Energy falhou", e);
       }
+      return pagina;
     }
-  }
-
-  // BDR do Match Sales: agendadas manual (ele lança), realizadas automática (reuniões dele marcadas para hoje).
-  {
-    const bdr = await vinculoPreVendas(supabase, meId);
-    if (bdr && bdr.slug === "matchsales") {
-      try {
-        const [painel, linhas] = await Promise.all([
-          buscarPainelCloser(createAdminClient(), bdr, { id: meId, nome: viewer.effectiveNome }, { ano: Number(hoje.slice(0, 4)), mes: Number(hoje.slice(5, 7)), hoje }),
-          buscarLinhasKpis(supabase, meId, bdr.id, hoje),
-        ]);
-        return <CompromissoBdr painel={painel} hoje={hoje} negocioId={bdr.id} agendadas={linhas.find((l) => l.chave === "reunioes_agendadas" && l.data === hoje) ?? null} />;
-      } catch (e) {
-        console.error("Compromisso do BDR falhou", e);
-      }
+    if (ctxKpis) {
+      return (
+        <main className="mx-auto max-w-3xl space-y-4 px-6 py-8">
+          <h1 className="font-display text-2xl text-gold-bright">Compromisso do dia</h1>
+          <p className="text-sm text-stone-400">O seu compromisso é calculado pelo pace e não conseguimos calcular agora. Tente de novo em alguns minutos.</p>
+        </main>
+      );
     }
-  }
-
-  // Multinegócio: quem está num negócio com indicadores próprios (kpi_definicoes)
-  // vê o compromisso adaptado ao esforço do cargo; o resto segue no formato antigo.
-  const ctxKpis = await buscarContextoKpis(supabase, meId);
-  if (ctxKpis) {
-    const desde = new Date(Date.now() - 60 * 86400000).toISOString().slice(0, 10);
-    const linhasKpis = await buscarLinhasKpis(supabase, meId, ctxKpis.negocioId, desde);
-    const automatico = await realizadoAutomaticoHoje(createAdminClient(), { id: ctxKpis.negocioId, slug: ctxKpis.negocioSlug }, { id: meId, nome: viewer.effectiveNome }, hoje);
-    return <CompromissoKpis ctx={ctxKpis} hoje={hoje} linhas={linhasKpis} automatico={automatico} />;
   }
 
   const { data: hojeRow } = await supabase

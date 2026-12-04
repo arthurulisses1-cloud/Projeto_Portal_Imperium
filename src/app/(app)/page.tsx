@@ -42,7 +42,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { VISAO_EXECUTIVA } from "@/lib/visao-executiva";
 import { MATRI_ANTIGO_ATIVO } from "@/lib/rotas-legadas";
 import CompromissosDosTimes from "@/components/negocio/CompromissosDosTimes";
-import { buscarCompromissosDosTimes } from "@/lib/compromisso-time";
+import { buscarCompromissosDosTimesPace } from "@/lib/compromisso-pace";
 
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 
@@ -256,10 +256,10 @@ export default async function MuralPage({
   const painelNegocios = verPainelNegocios ? await buscarPainelNegocios(supabase, ano, mes) : [];
 
   // Diretor: o compromisso do dia de cada time, consolidado (4 quadros).
-  let compromissosTimes: Awaited<ReturnType<typeof buscarCompromissosDosTimes>> = [];
+  let compromissosTimes: Awaited<ReturnType<typeof buscarCompromissosDosTimesPace>> = [];
   if (meRole === "diretor" || muralComoDiretor) {
     try {
-      compromissosTimes = await buscarCompromissosDosTimes(createAdminClient(), hoje);
+      compromissosTimes = await buscarCompromissosDosTimesPace(createAdminClient(), hoje);
     } catch (e) {
       console.error("Mural: compromissos dos times falhou", e);
     }
