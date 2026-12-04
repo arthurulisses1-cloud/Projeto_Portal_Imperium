@@ -124,33 +124,49 @@ export function kwhAssinados(deals: SunneDeal[], ano: number, mes: number, orgId
 }
 
 export type TicketEnergia = {
-  /** kWh por negócio assinado (média de todas as vendas já feitas). */
+  /** kWh por conta validada (fechada): kWh validados ÷ contas validadas. */
   kwhPorAssinatura: number;
-  /** Das contas subidas, a parte que chega ao contrato assinado (0 a 1). */
+  /** Das contas subidas, a parte que chega a validada (0 a 1). */
   conversao: number;
-  /** Negócios assinados que formaram a média; 0 = valem os números do forecast. */
-  assinados: number;
+  /** Contas validadas que formaram o ticket; origem "forecast" = pouca venda, valem os números do forecast. */
+  validadas: number;
   origem: "real" | "forecast";
+  /** Mês de onde saiu (AAAA-MM), ou "todos" quando o mês passado teve pouca venda. */
+  base: string;
 };
 
-const MIN_ASSINADOS_TICKET = 10;
+const MIN_VALIDADAS_TICKET = 10;
 const MIN_SUBIDAS_CONVERSAO = 30;
-/** Conversão de conta subida em assinatura que o forecast supõe (vendas ÷ contas subidas do funil de Dezembro). */
+/** Conversão de conta subida em venda que o forecast supõe (vendas ÷ contas subidas do funil de Dezembro). */
 export const CONVERSAO_FORECAST_ENERGY = 12.6 / 40.4;
 
 /**
- * Ticket médio de kWh e conversão reais do Energy, de todos os negócios da Sunne (pura). Assinado = chegou à validação ou além
- * (contrato assinado). O kWh é o consumo médio de cada negócio, contado uma vez. A conversão olha só as contas subidas há 14 dias
- * ou mais (as recentes ainda não tiveram tempo de assinar). Com pouca venda, vale o forecast.
+ * Ticket médio de kWh e conversão reais do Energy, pelas mesmas contas do dashboard (pura). Ticket = kWh validados ÷ contas validadas
+ * (fechadas e não perdidas) no mês passado; com menos de 10 validadas no mês, usa todas as já validadas. Conversão = das contas
+ * subidas no mês passado, as que foram validadas. Sem venda suficiente, valem os números do forecast.
  */
 export function ticketEConversaoEnergy(deals: SunneDeal[], hoje: string): TicketEnergia {
-  const doProduto = deals.filter((d) => d.product === PRODUTO_KWH);
-  const assinados = doProduto.filter((d) => alcanceDoNegocio(d) >= 5 && (d.averageConsumption ?? 0) > 0);
-  const kwhPorAssinatura = assinados.length >= MIN_ASSINADOS_TICKET ? assinados.reduce((s, d) => s + (d.averageConsumption ?? 0), 0) / assinados.length : ENERGY_KWH_POR_VENDA;
-  const limite = new Date(Date.parse(hoje + "T12:00:00Z") - 14 * 86400000).toISOString().slice(0, 10);
-  const maduras = doProduto.filter((d) => d.createdAt.slice(0, 10) <= limite);
-  const conversao = maduras.length >= MIN_SUBIDAS_CONVERSAO ? maduras.filter((d) => alcanceDoNegocio(d) >= 5).length / maduras.length : CONVERSAO_FORECAST_ENERGY;
-  return { kwhPorAssinatura, conversao: conversao > 0 ? conversao : CONVERSAO_FORECAST_ENERGY, assinados: assinados.length, origem: assinados.length >= MIN_ASSINADOS_TICKET ? "real" : "forecast" };
+  const ano = Number(hoje.slice(0, 4));
+  const mes = Number(hoje.slice(5, 7));
+  const anoP = mes === 1 ? ano - 1 : ano;
+  const mesP = mes === 1 ? 12 : mes - 1;
+  const passado = producaoEnergia(deals, anoP, mesP, null, 0);
+  const todas = deals.filter((d) => d.product === PRODUTO_KWH && d.isClosed && !d.isLost);
+  let kwhPorAssinatura = ENERGY_KWH_POR_VENDA;
+  let validadas = 0;
+  let base = "forecast";
+  if (passado.fechadas >= MIN_VALIDADAS_TICKET) {
+    kwhPorAssinatura = passado.kwh / passado.fechadas;
+    validadas = passado.fechadas;
+    base = `${anoP}-${String(mesP).padStart(2, "0")}`;
+  } else if (todas.length >= MIN_VALIDADAS_TICKET) {
+    kwhPorAssinatura = todas.reduce((s, d) => s + (d.averageConsumption ?? 0), 0) / todas.length;
+    validadas = todas.length;
+    base = "todos";
+  }
+  const funilPassado = funilEnergia(deals, anoP, mesP, null);
+  const conversao = funilPassado.subidas >= MIN_SUBIDAS_CONVERSAO && funilPassado.ganhas > 0 ? funilPassado.ganhas / funilPassado.subidas : CONVERSAO_FORECAST_ENERGY;
+  return { kwhPorAssinatura, conversao, validadas, origem: base === "forecast" ? "forecast" : "real", base };
 }
 
 export type PessoaEnergia = {

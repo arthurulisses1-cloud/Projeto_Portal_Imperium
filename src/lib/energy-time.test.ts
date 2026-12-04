@@ -109,20 +109,24 @@ describe("realizadoDoDia", () => {
 });
 
 describe("ticket médio e conversão reais do Energy", () => {
-  it("com pouca venda assinada valem os números do forecast", () => {
-    const r = ticketEConversaoEnergy([deal("1", { isClosed: true, averageConsumption: 6000, createdAt: "2026-11-02T12:00:00Z" })], "2026-12-04");
+  const fechada = (id: string, kwh: number, criada: string, fechadaEm: string) => deal(id, { isClosed: true, averageConsumption: kwh, createdAt: criada, closedAt: fechadaEm, funnel: "post_sales" });
+
+  it("com pouca venda validada valem os números do forecast", () => {
+    const r = ticketEConversaoEnergy([fechada("1", 6000, "2026-11-02T12:00:00Z", "2026-11-20T12:00:00Z")], "2026-12-04");
     expect(r.origem).toBe("forecast");
     expect(r.kwhPorAssinatura).toBe(10500);
     expect(r.conversao).toBe(CONVERSAO_FORECAST_ENERGY);
   });
 
-  it("com vendas suficientes, o ticket é a média de kWh dos assinados e a conversão sai das contas já maduras", () => {
-    const assinados = Array.from({ length: 12 }, (_, i) => deal("a" + i, { isClosed: true, averageConsumption: 4000, createdAt: "2026-11-05T12:00:00Z" }));
-    const abertas = Array.from({ length: 28 }, (_, i) => deal("b" + i, { averageConsumption: 4000, createdAt: "2026-11-06T12:00:00Z" }));
-    const recentes = Array.from({ length: 10 }, (_, i) => deal("c" + i, { averageConsumption: 4000, createdAt: "2026-12-03T12:00:00Z" }));
-    const r = ticketEConversaoEnergy([...assinados, ...abertas, ...recentes], "2026-12-04");
+  it("ticket = kWh validados ÷ contas validadas do mês passado; conversão = validadas ÷ subidas do mês passado", () => {
+    const validadas = Array.from({ length: 12 }, (_, i) => fechada("v" + i, i < 6 ? 2000 : 4000, "2026-11-05T12:00:00Z", "2026-11-25T12:00:00Z")); // média 3.000
+    const naoVendidas = Array.from({ length: 28 }, (_, i) => deal("n" + i, { averageConsumption: 9000, createdAt: "2026-11-06T12:00:00Z" }));
+    const deDezembro = Array.from({ length: 10 }, (_, i) => fechada("d" + i, 50000, "2026-12-01T12:00:00Z", "2026-12-02T12:00:00Z")); // mês corrente não entra
+    const r = ticketEConversaoEnergy([...validadas, ...naoVendidas, ...deDezembro], "2026-12-04");
     expect(r.origem).toBe("real");
-    expect(r.kwhPorAssinatura).toBe(4000);
-    expect(r.conversao).toBeCloseTo(12 / 40, 6); // as 10 de ontem ainda não tiveram tempo de assinar e ficam de fora
+    expect(r.base).toBe("2026-11");
+    expect(r.kwhPorAssinatura).toBe(3000);
+    expect(r.validadas).toBe(12);
+    expect(r.conversao).toBeCloseTo(12 / 40, 6);
   });
 });
