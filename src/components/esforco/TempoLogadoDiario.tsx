@@ -71,7 +71,7 @@ export function TempoLogadoDiario({ porPessoa, dias: todos, cor }: { porPessoa: 
   const y = (s: number) => P.t + (1 - s / max) * (H - P.t - P.b);
   const passoRotulo = Math.ceil(valores.length / 22);
   // Barras estreitas: rótulos menores, e os de dentro em pé.
-  const fonte = largura >= 30 ? 11 : largura >= 22 ? 10 : 9;
+  const fonte = largura >= 30 ? 10 : largura >= 22 ? 9 : 8;
   // Números de dentro da barra (esperando, falando): menores que o total de cima.
   const menor = largura >= 30 ? 7.5 : 6.5;
   const emPe = largura < 22;
