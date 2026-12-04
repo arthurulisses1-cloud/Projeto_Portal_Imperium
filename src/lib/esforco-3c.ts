@@ -459,11 +459,12 @@ export async function buscarLigacoes(slug: string, de: string, ate: string, hoje
 // `GET /campaigns/{id}/agents/metrics`: por agente e por hora, o tempo em cada estado na campanha
 // (`idle` esperando o discador entregar ligação, `speaking` falando, `acw` pós-ligação na tela de
 // qualificação; `manual` fica de fora, pode vir com horas de modo manual esquecido aberto). Pausa não
-// soma tempo nenhum. Tempo ativo no discador = esperando + falando + pós-ligação. Mesma conta do painel antigo.
+// soma tempo nenhum. Tempo logado no discador = esperando + falando (o pós-ligação fica à parte); tempo
+// ativo = logado + pós-ligação, a conta do painel antigo.
 
 /** Uma linha por agente, campanha e hora: `dia` é a data (Brasília) da hora medida. */
 export type LinhaAtividade = { agenteId: number | null; agente: string | null; dia: string; esperando: number; falando: number; pos: number };
-export type Atividade = { esperando: number; falando: number; pos: number; ativo: number };
+export type Atividade = { esperando: number; falando: number; pos: number; logado: number; ativo: number };
 
 export function somarAtividade(linhas: LinhaAtividade[], agentes: Set<number> | null): Atividade {
   const t = { esperando: 0, falando: 0, pos: 0 };
@@ -473,7 +474,7 @@ export function somarAtividade(linhas: LinhaAtividade[], agentes: Set<number> | 
     t.falando += l.falando;
     t.pos += l.pos;
   }
-  return { ...t, ativo: t.esperando + t.falando + t.pos };
+  return { ...t, logado: t.esperando + t.falando, ativo: t.esperando + t.falando + t.pos };
 }
 
 const cacheAtividade = new Map<string, { ate: number; linhas: LinhaAtividade[] }>();

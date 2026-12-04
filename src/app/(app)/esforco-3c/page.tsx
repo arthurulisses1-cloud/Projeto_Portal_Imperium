@@ -299,19 +299,42 @@ export default async function Esforco3cPage({ searchParams }: { searchParams: Pa
             </p>
             <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <Kpi
-                rotulo="Tempo ativo no discador"
-                valor={atividade ? tempo(atividade.ativo) : "—"}
-                sub={atividade ? `esperando ${tempo(atividade.esperando)} · falando ${tempo(atividade.falando)}` : filtro.listas.length ? "não se divide por lista" : "o 3C Plus não respondeu"}
-                nota={
-                  atividade && atividade.ativo > 0
-                    ? `Pós-ligação: ${tempo(atividade.pos)} (${pct(atividade.pos, atividade.ativo)} do tempo ativo)${painel.totais.alos ? ` · ${tempo(Math.round(atividade.pos / painel.totais.alos))} por alô` : ""}`
-                    : undefined
+                rotulo="Tempo logado no discador"
+                valor={atividade ? tempo(atividade.logado) : "—"}
+                sub={
+                  atividade ? (
+                    // Os três tempos e quanto cada um é da soma deles (esperando + falando + pós-ligação).
+                    <ul className="mt-0.5 space-y-0.5 tabular-nums">
+                      {(
+                        [
+                          ["Esperando", atividade.esperando, ""],
+                          ["Falando", atividade.falando, ""],
+                          ["Pós-ligação", atividade.pos, "fora do logado"],
+                        ] as const
+                      ).map(([nome, s, obs]) => (
+                        <li key={nome} className="flex justify-between gap-2">
+                          <span>
+                            {nome}
+                            {obs && <span className="text-stone-600"> · {obs}</span>}
+                          </span>
+                          <span className="text-stone-300">
+                            {tempo(s)} <span className="text-stone-500">({pct(s, atividade.ativo)})</span>
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : filtro.listas.length ? (
+                    "não se divide por lista"
+                  ) : (
+                    "o 3C Plus não respondeu"
+                  )
                 }
-                dica="Tempo na campanha em modo discador, sem pausa: esperando o discador entregar ligação + falando + pós-ligação (na tela de qualificação, sem receber a próxima). Não conta pausa nem modo manual."
+                nota={atividade && atividade.pos > 0 && painel.totais.alos ? `Pós-ligação: ${tempo(Math.round(atividade.pos / painel.totais.alos))} por alô` : undefined}
+                dica="Tempo na campanha em modo discador: esperando o discador entregar ligação + falando. Não conta o pós-ligação (na tela de qualificação, sem receber a próxima), que aparece à parte, nem pausa ou modo manual. É a mesma conta do gráfico de tempo logado por dia. Os percentuais de baixo são de cada tempo sobre a soma dos três (esperando + falando + pós-ligação)."
               />
               <Kpi rotulo="Tempo total falando" valor={atividade ? tempo(atividade.falando) : "—"} sub="em conversa com leads" dica="Soma do tempo em que o pré-vendas falou com leads nas ligações do discador." />
               <Kpi rotulo="Tempo médio por chamada atendida" valor={painel.totais.alos ? tempo(painel.totais.faladoMedio) : "—"} sub={`${num(painel.totais.alos)} alôs`} dica="Tempo falado ÷ alôs." />
-              <Kpi rotulo="% do tempo falando" valor={atividade ? pct(atividade.falando, atividade.ativo) : "—"} sub="falando ÷ ativo no discador" dica="Tempo total falando ÷ tempo ativo no discador." />
+              <Kpi rotulo="% do tempo falando" valor={atividade ? pct(atividade.falando, atividade.logado) : "—"} sub="falando ÷ logado no discador" dica="Tempo total falando ÷ tempo logado no discador (esperando + falando)." />
             </div>
           </section>
 
@@ -441,12 +464,12 @@ export default async function Esforco3cPage({ searchParams }: { searchParams: Pa
   );
 }
 
-function Kpi({ rotulo, valor, sub, dica, nota }: { rotulo: string; valor: string; sub: string; dica: string; nota?: string }) {
+function Kpi({ rotulo, valor, sub, dica, nota }: { rotulo: string; valor: string; sub: React.ReactNode; dica: string; nota?: string }) {
   return (
     <div className="rounded-lg border border-imperium-line bg-imperium-surface p-4" title={dica}>
       <p className="text-[10px] uppercase tracking-widest text-stone-500">{rotulo}</p>
       <p className="mt-1 text-2xl font-semibold text-stone-100">{valor}</p>
-      <p className="text-[11px] text-stone-500">{sub}</p>
+      <div className="text-[11px] text-stone-500">{sub}</div>
       {nota && <p className="mt-2 border-t border-imperium-line pt-2 text-[11px] text-wine-bright">{nota}</p>}
     </div>
   );
