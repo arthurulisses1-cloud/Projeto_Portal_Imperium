@@ -121,7 +121,7 @@ export function TempoLogadoDiario({ porPessoa, dias: todos, cor }: { porPessoa: 
               {media ? ` (${curta(media.de)} a ${curta(media.ate)}, sem hoje)` : ""}
               {media && escolhidos.length > 1 ? ` · por pré-vendas, ${media.pessoas} no discador` : ""}
             </p>
-            <div className="mt-1.5 grid gap-3 sm:grid-cols-3">
+            <div className="mt-1.5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {(
                 [
                   ["Logado total", media?.logado, "esperando + falando", null],
@@ -138,6 +138,24 @@ export function TempoLogadoDiario({ porPessoa, dias: todos, cor }: { porPessoa: 
                   <p className="text-[11px] text-stone-500">{valor === undefined ? "ninguém logou nesses dias" : sub}</p>
                 </div>
               ))}
+              <div
+                className="rounded-lg border border-imperium-line bg-imperium-raised px-3 py-2"
+                title="Reuniões agendadas pelos leads do Outbound (o mesmo realizado do Dashboard) nesses dias úteis ÷ dias. Com o time todo: ÷ (pessoas × dias), as mesmas pessoas da média de tempo."
+              >
+                <p className="flex items-center gap-1.5 text-[11px] text-stone-400">
+                  <span className="font-semibold" style={{ color: COR_AGENDAMENTO }}>
+                    (n)
+                  </span>
+                  Agendamentos
+                </p>
+                <p className="text-xl font-semibold tabular-nums text-stone-100">
+                  {media ? media.agendamentosPorDia.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : "—"}
+                  {media && <span className="ml-1 text-[12px] font-normal text-stone-400">por dia</span>}
+                </p>
+                <p className="text-[11px] text-stone-500">
+                  {media ? `${media.agendamentos} ${media.agendamentos === 1 ? "agendamento" : "agendamentos"} do Outbound nesses ${media.dias} dias` : "ninguém logou nesses dias"}
+                </p>
+              </div>
             </div>
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-[12px] text-stone-300">
