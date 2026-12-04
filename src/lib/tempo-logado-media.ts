@@ -13,6 +13,9 @@ export type MediaTempoLogado = {
   esperando: number;
   falando: number;
   logado: number;
+  /** Agendamentos do Outbound na janela: o total e a média por pré-vendas por dia útil (sem arredondar). */
+  agendamentos: number;
+  agendamentosPorDia: number;
 };
 
 const diaUtil = (d: string) => ![0, 6].includes(new Date(`${d}T12:00:00Z`).getUTCDay());
@@ -20,7 +23,8 @@ const diaUtil = (d: string) => ![0, 6].includes(new Date(`${d}T12:00:00Z`).getUT
 /**
  * Média por pré-vendas por dia útil nos últimos `n` dias úteis antes de `hoje` (hoje fica de fora porque
  * ainda não acabou). Dia útil em que a pessoa não logou conta como zero. Com várias pessoas, é a média do
- * time: a soma do tempo de quem logou em algum dia da janela ÷ (pessoas × dias). Sem ninguém, null.
+ * time: a soma do tempo de quem logou em algum dia da janela ÷ (pessoas × dias). Os agendamentos seguem a
+ * mesma divisão (todos os agendamentos das pessoas na janela ÷ pessoas × dias). Sem ninguém logado, null.
  */
 export function mediaUltimosDiasUteis(porPessoa: TempoPorPessoaDia, nomes: string[], dias: string[], hoje: string, n = 7): MediaTempoLogado | null {
   const janela = dias.filter((d) => d < hoje && diaUtil(d)).slice(-n);
@@ -28,11 +32,14 @@ export function mediaUltimosDiasUteis(porPessoa: TempoPorPessoaDia, nomes: strin
   let esperando = 0;
   let falando = 0;
   let pessoas = 0;
+  let agendamentos = 0;
   for (const nome of nomes) {
     let logou = false;
     for (const d of janela) {
       const t = porPessoa[nome]?.[d];
-      if (!t || t.esperando + t.falando <= 0) continue;
+      if (!t) continue;
+      agendamentos += t.agendamentos;
+      if (t.esperando + t.falando <= 0) continue;
       logou = true;
       esperando += t.esperando;
       falando += t.falando;
@@ -49,5 +56,7 @@ export function mediaUltimosDiasUteis(porPessoa: TempoPorPessoaDia, nomes: strin
     esperando: Math.round(esperando / div),
     falando: Math.round(falando / div),
     logado: Math.round((esperando + falando) / div),
+    agendamentos,
+    agendamentosPorDia: agendamentos / div,
   };
 }
