@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { runSyncIntegracoes } from "@/lib/integracoes/run";
 
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 // Realizado automático do Dashboard do Negócio (3C Plus + Pipefácil). Mesma proteção do /api/sync.
 // Parâmetros opcionais: desde3c=YYYY-MM-DD (recalcula o 3C desde essa data), vendas=0 (não mexe

@@ -45,14 +45,15 @@ export function idDoContato(d: Pick<DealPipefacil, "contact" | "contactId">): st
 export type CoberturaIdentidade = { total: number; comTelefone: number; viaLead: number; viaContatos: number };
 
 /**
- * Identidade (códigos) de cada lead, na mesma ordem. `buscarContatos` só é chamado se algum lead vier sem
+ * Identidade (códigos) de cada lead, na mesma ordem. `buscarContatos` só é chamado se mais de 1% dos leads vier sem
  * telefone no próprio item. O nome reúne o do lead, o do contato e o da empresa.
  */
 export async function identidadesDosDeals(
   deals: DealPipefacil[],
   buscarContatos: () => Promise<ContatoPipefacil[]>,
 ): Promise<{ lista: IdentidadeLead[]; cobertura: CoberturaIdentidade }> {
-  const faltaTelefone = deals.some((d) => !telefoneDoObjeto(d.contact));
+  // Baixar a lista inteira de contatos custa minutos numa base grande: só vale se faltar telefone em mais de 1% dos leads.
+  const faltaTelefone = deals.filter((d) => !telefoneDoObjeto(d.contact)).length > deals.length * 0.01;
   let contatos = new Map<string, ContatoPipefacil>();
   if (faltaTelefone) {
     try {

@@ -34,7 +34,7 @@ import { BotaoAtualizarRealizado } from "@/components/negocio/BotaoAtualizarReal
 
 export const dynamic = "force-dynamic";
 // O botão "Atualizar agora" roda a sincronização do negócio (3C Plus + Pipefácil) nesta rota.
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 const MESES = ["", "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const CANAL: Record<MixCanal["canal"], string> = { outbound: "Outbound", inbound: "Tráfego Pago", indicacao: "Referidos", eventos: "Eventos", alternativo: "Canais alternativos", sem_canal: "Sem canal" };

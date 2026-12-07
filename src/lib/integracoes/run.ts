@@ -1,6 +1,7 @@
 // Sincronização do realizado dos negócios: 3C Plus (alôs/conexões) + Pipefácil (etapas e vendas).
 // Roda em /api/sync-integracoes com o service role. Cada fonte falha sozinha: um erro no
 // Pipefácil não impede o 3C de gravar, e vice-versa.
+import { diferencasDoEspelho } from "./espelho";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { hojeBR } from "@/lib/data-br";
@@ -217,10 +218,15 @@ async function syncCrm(supabase: SupabaseClient, slug: string, negocioId: string
   const api = new Pipefacil(token);
   const simular = !!opts.simular;
 
+  // Tempo de cada fase, gravado ao fim em integracao_estado ("diagnostico:<negócio>:sync") para saber onde a sincronização demora.
+  const comeco = Date.now();
+  const fases: Record<string, number> = {};
+  const marcar = (fase: string) => (fases[fase] = Math.round((Date.now() - comeco) / 1000));
+
   // 1) Espelho dos leads dos funis do negócio.
   const deals: DealPipefacil[] = [];
   for (const seq of cfg.pipelines) deals.push(...(await api.dealsDoFunil(seq)));
-  const inicioExecucao = new Date().toISOString();
+  marcar("leads");
   let nomesUsuarios: Record<string, string> = {};
   const linhasDeals = deals.map((d) => dealParaLinha(negocioId, d, cfg));
   // Identidade (códigos do telefone e do nome) para casar com a Sunne; só nos negócios que pedem.
@@ -245,15 +251,19 @@ async function syncCrm(supabase: SupabaseClient, slug: string, negocioId: string
     if (identidade) {
       await supabase.from("integracao_estado").upsert({ chave: `pipefacil:${slug}:identidade`, valor: identidade.cobertura, atualizado_em: new Date().toISOString() });
     }
-    for (const lote of chunk(espelho, 500)) {
+    // Grava só o que mudou. Lead excluído ou que saiu dos funis do negócio deixa o espelho (a lista do dashboard lê daqui).
+    const colunas = espelho.length > 0 ? Object.keys(espelho[0]).join(", ") : "deal_id";
+    const noBanco = await lerTudo<Record<string, unknown>>((de, ate) => supabase.from("crm_deals").select(colunas).eq("negocio_id", negocioId).order("deal_id").range(de, ate) as never);
+    const { gravar, apagar } = diferencasDoEspelho(noBanco, espelho);
+    for (const lote of chunk(gravar, 500)) {
       const { error } = await supabase.from("crm_deals").upsert(lote, { onConflict: "negocio_id,deal_id" });
       if (error) throw new Error("Erro gravando leads do CRM: " + error.message);
     }
-    // Lead excluído ou que saiu dos funis do negócio deixa o espelho (a lista do dashboard lê daqui).
-    if (linhasDeals.length > 0) {
-      const { error } = await supabase.from("crm_deals").delete().eq("negocio_id", negocioId).lt("synced_at", inicioExecucao);
+    for (const lote of chunk(apagar, 200)) {
+      const { error } = await supabase.from("crm_deals").delete().eq("negocio_id", negocioId).in("deal_id", lote);
       if (error) throw new Error("Erro limpando leads antigos do CRM: " + error.message);
     }
+    marcar("espelho");
     // Nome de cada usuário do Pipefácil (responsável e pré-vendas na lista de leads do dashboard).
     const membros = await api.membros();
     nomesUsuarios = Object.fromEntries(membros.map((m) => [m.userId, m.name]));
@@ -274,12 +284,13 @@ async function syncCrm(supabase: SupabaseClient, slug: string, negocioId: string
   const inicioHistorico = cfg.inicioHistorico ?? INICIO_HISTORICO;
   const tresMeses = `${inicioDoMes(hojeBR(), -3)}T00:00:00-03:00`;
   // O banco guarda tudo o que já foi lido; a carga completa (historicoCompleto) só precisa rodar uma vez.
-  const desde = opts.historicoCompleto
-    ? "2020-01-01T00:00:00Z"
-    : Date.parse(tresMeses) > Date.parse(inicioHistorico)
-      ? tresMeses
-      : inicioHistorico;
+  const janela = Date.parse(tresMeses) > Date.parse(inicioHistorico) ? tresMeses : inicioHistorico;
+  // Funil próprio (Energy): o histórico é grande demais para reler a cada 15 min, e só o banco importa (sem ranking nem
+  // auditoria). Relê os 2 dias antes do último evento guardado, o que cobre falhas de execuções anteriores.
+  const doisDiasAntes = ultimo ? new Date(Date.parse(ultimo) - 2 * 86400000).toISOString() : null;
+  const desde = opts.historicoCompleto ? "2020-01-01T00:00:00Z" : cfg.funilUnico && doisDiasAntes && Date.parse(doisDiasAntes) > Date.parse(janela) ? doisDiasAntes : janela;
   const atividades = await api.atividadesDesde(desde);
+  marcar("historico");
   const idsDeals = new Set(deals.map((d) => d.id));
   const novosEventos = atividades
     .filter((a) => idsDeals.has(a.dealId))
@@ -463,6 +474,10 @@ async function syncCrm(supabase: SupabaseClient, slug: string, negocioId: string
     }
   }
 
+  if (!simular) {
+    marcar("fim");
+    await supabase.from("integracao_estado").upsert({ chave: `diagnostico:${slug}:sync`, valor: { leads: deals.length, eventosLidos: atividades.length, segundos: fases }, atualizado_em: new Date().toISOString() });
+  }
   const semCanal = linhasDeals.filter((d) => !d.canal).length;
   return {
     leads: deals.length,
