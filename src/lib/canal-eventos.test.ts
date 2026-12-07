@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { montarAlternativas } from "./dashboard-negocio";
 import { funisDoMes, funisOcasionais } from "./funil-negocio";
 import { CRM_POR_NEGOCIO } from "./integracoes/config";
-import { creditarPessoas, leadsDoRealizado, vendasGanhas, type DealCrm, type EventoCrm } from "./integracoes/realizado";
+import { creditarPessoas, leadsDoRealizado, pessoaDaContagem, vendasGanhas, type DealCrm, type EventoCrm } from "./integracoes/realizado";
 import { montarAuditoria } from "./integracoes/auditoria";
 import { montarEsforco } from "./pace-esforco";
 import { resumirDesfechoAgendadas } from "./desfecho-agendadas";
@@ -91,5 +91,18 @@ describe("canal Eventos (Acrópole)", () => {
     expect(pessoas("eventos", [[criado, DONO]])).toEqual([MARCUS]);
     expect(pessoas("eventos", [[criado, DONO]], DONO)).toEqual([DONO]);
     expect(pessoas("trafego", [[criado, DONO], ["2026-11-23T21:40:00Z", MARCUS]])).toEqual([DONO]);
+  });
+});
+
+describe("Tráfego Pago: lead da campanha nasce com o dono automático", () => {
+  it("lead e conexão vão para o pré-vendas que assumiu; sem ninguém, ficam com o dono", () => {
+    const DONO = cfg.donosAutomaticos!.inbound![0];
+    const criado = "2026-12-01T17:31:15Z";
+    const d = lead({ deal_id: "t", canal: "trafego", criado_em: criado, responsavel_user_id: MARCUS, sdr_user_id: null });
+    const it = (etapa: string) => ({ canal: "inbound" as const, etapa, data: "2026-12-01", deal: d });
+    const hist: [string, string][] = [[criado, DONO], ["2026-12-04T12:43:15Z", MARCUS]];
+    expect(pessoaDaContagem(it("leads"), undefined, hist, cfg)).toBe(MARCUS);
+    expect(pessoaDaContagem(it("leads"), undefined, [[criado, DONO]], cfg)).toBe(MARCUS);
+    expect(pessoaDaContagem({ ...it("leads"), deal: { ...d, responsavel_user_id: DONO } }, undefined, [[criado, DONO]], cfg)).toBe(DONO);
   });
 });

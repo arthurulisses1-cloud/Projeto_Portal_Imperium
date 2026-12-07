@@ -182,8 +182,12 @@ export default async function Esforco3cPage({ searchParams }: { searchParams: Pa
     console.error("esforço 3C:", e);
     erro = "Não foi possível ler as ligações do 3C Plus agora. Tente de novo em instantes.";
   }
-  // Passagem ideal de alô para conexão: a taxa do forecast da B.U. (a mesma meta do funil do Dashboard).
+  // Passagem ideal de alô para conexão e de conexão para agendada: as taxas do forecast da B.U. (as mesmas
+  // metas do funil do Dashboard).
   const idealConexao = PARAMETROS[atual.slug]?.outbound?.taxas[0] ?? 0.15;
+  const idealAgendada = PARAMETROS[atual.slug]?.outbound?.taxas[1] ?? null;
+  // Reuniões agendadas do Outbound no período (Pipefácil): do time, ou de quem está no filtro de pré-vendas.
+  const agendadas = Array.from(crmPorDia.values()).reduce((s, d) => s + d.agendamentos, 0);
 
   const href = (mudar: Partial<Params>) => {
     const p = new URLSearchParams();
@@ -284,7 +288,22 @@ export default async function Esforco3cPage({ searchParams }: { searchParams: Pa
       {painel && (
         <>
           {/* Funil do discador: tentativas → alôs → conexões, com a passagem real contra a ideal */}
-          <FunilDiscador t={painel.totais} seg={seg} idealAlo={IDEAL_ALO} idealConexao={idealConexao} cor={cor} />
+          <FunilDiscador
+            t={painel.totais}
+            agendadas={agendadas}
+            seg={seg}
+            idealAlo={IDEAL_ALO}
+            idealConexao={idealConexao}
+            idealAgendada={idealAgendada}
+            cor={cor}
+            notaAgendadas={[
+              filtro.agentes.length ? "Agendadas: as dos pré-vendas escolhidos, pelo Pipefácil (quem era o responsável pelo lead no agendamento)." : "Agendadas: as do Outbound inteiro, pelo Pipefácil.",
+              filtro.campanhas.length + filtro.listas.length > 0 ? "Não se dividem por campanha nem por lista." : "",
+              de < INICIO_REALIZADO ? `Só existem no Senatus a partir de ${curta(INICIO_REALIZADO)}.` : "",
+            ]
+              .filter(Boolean)
+              .join(" ")}
+          />
 
           {/* Utilização do pré-vendas: tempo no discador e quanto virou conversa */}
           <section className="rounded-lg border border-imperium-line bg-imperium-surface p-4">
@@ -475,20 +494,47 @@ function Kpi({ rotulo, valor, sub, dica, nota }: { rotulo: string; valor: string
   );
 }
 
-/** Funil do discador: cada etapa num trapézio, a passagem ideal à esquerda e a real à direita. */
-function FunilDiscador({ t, seg, idealAlo, idealConexao, cor }: { t: PainelEsforco["totais"]; seg: number; idealAlo: number; idealConexao: number; cor: string }) {
+/** Funil do discador: cada etapa num trapézio, a passagem ideal à esquerda e a real à direita. A última etapa,
+ *  Agendadas, vem do Pipefácil (reuniões agendadas do Outbound no período). */
+function FunilDiscador({
+  t,
+  agendadas,
+  seg,
+  idealAlo,
+  idealConexao,
+  idealAgendada,
+  cor,
+  notaAgendadas,
+}: {
+  t: PainelEsforco["totais"];
+  agendadas: number;
+  seg: number;
+  idealAlo: number;
+  idealConexao: number;
+  idealAgendada: number | null;
+  cor: string;
+  notaAgendadas: string;
+}) {
   const etapas = [
     { nome: "Tentativas", valor: t.ligacoes, sub: "discagens das campanhas", dica: "Tudo o que o discador discou, atendido ou não.", ideal: null, real: null },
     { nome: "Alôs", valor: t.alos, sub: "atendida e falou com o pré-vendas", dica: "Ligação atendida que chegou ao pré-vendas (mesma regra do funil do Dashboard).", ideal: idealAlo, real: t.ligacoes > 0 ? t.alos / t.ligacoes : null },
     { nome: "Conexões", valor: t.conexoes, sub: `${seg} s ou mais de conversa`, dica: `Conversas de ${seg} s ou mais com o pré-vendas.`, ideal: idealConexao, real: t.alos > 0 ? t.conexoes / t.alos : null },
+    {
+      nome: "Agendadas",
+      valor: agendadas,
+      sub: "reuniões agendadas do Outbound",
+      dica: "Reuniões agendadas do Outbound no Pipefácil, no período (mesma regra do funil do Dashboard).",
+      ideal: idealAgendada,
+      real: t.conexoes > 0 ? agendadas / t.conexoes : null,
+    },
   ];
   const fmtPct = (v: number) => `${(v * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
   return (
     <section className="rounded-lg border border-imperium-line bg-imperium-surface p-4">
       <div className="grid grid-cols-[4.5rem_minmax(0,1fr)_minmax(11rem,15rem)] gap-x-3">
         {etapas.map((e, i) => {
-          const topo = 100 - i * 18;
-          const base = topo - 18;
+          const topo = 100 - i * 16;
+          const base = topo - 16;
           const dif = e.real !== null && e.ideal !== null ? (e.real - e.ideal) * 100 : null;
           return (
             <div key={e.nome} className="contents">
@@ -505,7 +551,7 @@ function FunilDiscador({ t, seg, idealAlo, idealConexao, cor }: { t: PainelEsfor
                   className="flex h-full w-full items-center justify-center text-2xl font-semibold text-stone-950"
                   style={{
                     clipPath: `polygon(${(100 - topo) / 2}% 0, ${100 - (100 - topo) / 2}% 0, ${100 - (100 - base) / 2}% 100%, ${(100 - base) / 2}% 100%)`,
-                    backgroundColor: `rgb(${cor} / ${0.55 + i * 0.2})`,
+                    backgroundColor: `rgb(${cor} / ${0.5 + i * 0.16})`,
                     marginTop: i ? 2 : 0,
                   }}
                 >
@@ -531,8 +577,10 @@ function FunilDiscador({ t, seg, idealAlo, idealConexao, cor }: { t: PainelEsfor
         })}
       </div>
       <p className="mt-3 text-[11px] text-stone-500">
-        Ideal: alô {fmtPct(idealAlo)} das tentativas (meta do comercial) · conexão {fmtPct(idealConexao)} dos alôs (forecast da B.U.).
+        Ideal: alô {fmtPct(idealAlo)} das tentativas (meta do comercial) · conexão {fmtPct(idealConexao)} dos alôs
+        {idealAgendada !== null && ` · agendada ${fmtPct(idealAgendada)} das conexões`} (forecast da B.U.).
       </p>
+      {notaAgendadas && <p className="mt-1 text-[11px] text-stone-500">{notaAgendadas}</p>}
     </section>
   );
 }

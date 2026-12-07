@@ -21,7 +21,18 @@ export const TIMES_POR_CANAL: Record<string, Partial<Record<CanalPortal, string[
       "7d0660e3-9acb-4266-93db-cfdee71e2289", // Marcus Ryquelme
       "2acc1ce9-0160-4bf9-8526-4f799604143a", // Vinícius Anastácio Ferreira
     ],
-    inbound: ["efaa951d-455a-4148-ba3a-fa3b5f4bafd9"], // Jorge Abudi
+    // Tráfego Pago e Eventos (07/12/2026): todos os pré-vendas trabalham. O lead de tráfego cai no nome do gestor
+    // comercial no CRM, vai para o grupo de WhatsApp e quem responde primeiro pega (antes era só o Jorge).
+    inbound: [
+      "efaa951d-455a-4148-ba3a-fa3b5f4bafd9", // Jorge Abudi
+      "7d0660e3-9acb-4266-93db-cfdee71e2289", // Marcus Ryquelme
+      "2acc1ce9-0160-4bf9-8526-4f799604143a", // Vinícius Anastácio Ferreira
+    ],
+    eventos: [
+      "efaa951d-455a-4148-ba3a-fa3b5f4bafd9", // Jorge Abudi
+      "7d0660e3-9acb-4266-93db-cfdee71e2289", // Marcus Ryquelme
+      "2acc1ce9-0160-4bf9-8526-4f799604143a", // Vinícius Anastácio Ferreira
+    ],
   },
   // Match Sales (Galácticos): o BDR e os executivos agendam as próprias reuniões; o Head (Davi) não entra na divisão.
   matchsales: {
