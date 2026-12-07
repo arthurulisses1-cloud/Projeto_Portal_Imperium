@@ -11,7 +11,7 @@ import { buscarPainelFinance } from "@/lib/finance-time";
 import { metaKwhForecast } from "@/lib/forecast-negocios";
 import { CARGOS_VENDEM_ENERGY, buscarCompromissoEnergia, funilEnergia, SLUG_ENERGY, ticketEConversaoEnergy } from "@/lib/energy-time";
 import { contasPipefacilEmCache, contasPipefacilPorPessoa } from "@/lib/energy-pipefacil";
-import { lerAssinaturasDosDias, redeSunneEmCache, vendedoresSunne } from "@/lib/sunne";
+import { lerAssinaturasDosDiasCompartilhada, redeSunneEmCache, vendedoresSunne } from "@/lib/sunne";
 import { diasUteisDoMes } from "@/lib/pace-esforco";
 import { usuarioCrmDoPerfil } from "@/lib/sdr-negocio";
 
@@ -158,7 +158,7 @@ async function indicadoresDoNegocio(admin: SupabaseClient, n: Negocio, membros: 
   return out;
 }
 
-const assinaturasDoMesEmCache = unstable_cache(lerAssinaturasDosDias, ["sunne-assinaturas-mes-v1"], { revalidate: 600, tags: ["sunne"] });
+const assinaturasDoMesEmCache = unstable_cache(lerAssinaturasDosDiasCompartilhada, ["sunne-assinaturas-mes-v1"], { revalidate: 600, tags: ["sunne"] });
 
 export type CompromissoPessoaPace = { negocioId: string; slug: string; cargo: string; kpis: KpiPace[] };
 

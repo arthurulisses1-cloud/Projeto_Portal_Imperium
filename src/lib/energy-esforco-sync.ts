@@ -2,7 +2,7 @@
 // O compromisso do dia é gravado quando a pessoa o salva; contas subidas ou fechadas depois disso deixavam o dia gravado a menos.
 // Hoje continua ao vivo (buscarCompromissoEnergia); aqui recontamos os últimos dias e corrigimos só o que diverge.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { lerAssinaturasDosDias, lerRedeSunne, vendedoresSunne } from "@/lib/sunne";
+import { lerAssinaturasDosDiasCompartilhada, lerRedeSunneCompartilhada, vendedoresSunne } from "@/lib/sunne";
 import { realizadoDoDia, SLUG_ENERGY } from "@/lib/energy-time";
 import { contasPipefacilEmCache, contasPipefacilPorPessoa } from "@/lib/energy-pipefacil";
 
@@ -24,7 +24,7 @@ export async function reconciliarEsforcoEnergy(admin: SupabaseClient, hoje: stri
     .limit(5000);
   if (!kpis || kpis.length === 0) return 0;
 
-  const [rede, { data: perfis }] = await Promise.all([lerRedeSunne(), admin.from("profiles").select("id, full_name, nomes_planilha").eq("ativo", true)]);
+  const [rede, { data: perfis }] = await Promise.all([lerRedeSunneCompartilhada(), admin.from("profiles").select("id, full_name, nomes_planilha").eq("ativo", true)]);
   const pipefacil = await contasPipefacilEmCache().catch(() => []);
   const orgsPor = new Map<string, Set<string>>();
   for (const [orgId, v] of Array.from(vendedoresSunne(rede.organizacoes, perfis ?? []))) {
@@ -37,7 +37,7 @@ export async function reconciliarEsforcoEnergy(admin: SupabaseClient, hoje: stri
   let assinaturas: Map<string, Map<string, { qtd: number; kwh: number }>> | null = null;
   if (kpis.some((k) => k.chave === "assinaturas" || k.chave === "kwh_gerado")) {
     try {
-      assinaturas = await lerAssinaturasDosDias(diasComKpi);
+      assinaturas = await lerAssinaturasDosDiasCompartilhada(diasComKpi);
     } catch (e) {
       console.error("reconciliarEsforcoEnergy: assinaturas indisponíveis, só contas e kWh:", e);
     }

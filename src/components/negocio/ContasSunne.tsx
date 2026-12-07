@@ -9,11 +9,14 @@ export default function ContasSunne({
   cor,
   mesLabel,
   consolidado,
+  lidoEm,
 }: {
   contas: FunilContasSunne;
   cor: string;
   mesLabel: string;
   consolidado: { ganhosPipefacilSemSunne: number; casados: number; leadsPipefacilComTelefone: number } | null;
+  /** Quando a Sunne foi lida: se ela recusar, os números são os da última leitura boa. */
+  lidoEm: string;
 }) {
   const topo = Math.max(1, contas.subidas);
   const passos = [
@@ -32,7 +35,7 @@ export default function ContasSunne({
     <section className="rounded-lg border bg-imperium-surface p-4" style={{ borderColor: `rgb(${cor} / 0.45)` }}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <p className="text-[10px] uppercase tracking-widest text-stone-500">Contas na Sunne · todos os canais · subidas em {mesLabel}</p>
-        <p className="text-[11px] text-stone-500">Estado atual das contas subidas no mês</p>
+        <p className="text-[11px] text-stone-500">Estado atual das contas subidas no mês · Sunne lida {new Date(lidoEm).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</p>
       </div>
 
       <div className="mt-3 grid gap-3 sm:grid-cols-3">

@@ -723,7 +723,7 @@ export default async function NegocioDashboardPage({
       )}
 
       {/* Energy: contas na plataforma Sunne (todos os canais) até a validação e o desfecho */}
-      {atual.slug === "vorp-energy" && sunne && <ContasSunne contas={sunne.contas} consolidado={sunne.consolidado} cor={cor} mesLabel={`${String(mes).padStart(2, "0")}/${ano}`} />}
+      {atual.slug === "vorp-energy" && sunne && <ContasSunne lidoEm={sunne.lidoEm} contas={sunne.contas} consolidado={sunne.consolidado} cor={cor} mesLabel={`${String(mes).padStart(2, "0")}/${ano}`} />}
 
       {/* Funil próprio no CRM (Energy): estudo dos perdidos, com o motivo do Pipefácil */}
       {funilUnico && (

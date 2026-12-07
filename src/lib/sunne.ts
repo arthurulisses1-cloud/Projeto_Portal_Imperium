@@ -12,6 +12,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { normalizarNome } from "@/lib/sync/parse";
 import { identidadeDe, type IdentidadeLead } from "@/lib/identidade";
 import { casarComPipefacil } from "@/lib/energy-canais";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { compartilhado, pedirSunne } from "@/lib/sunne-http";
 
 const BASE = "https://parceiro.sunne.com.br/api/v1";
 const POR_PAGINA = 500;
@@ -164,7 +166,7 @@ async function listarTudo<T extends { id: string }>(token: string, caminho: stri
     for (const [k, v] of Object.entries(filtros)) url.searchParams.set(k, v);
     url.searchParams.set("limit", String(POR_PAGINA));
     url.searchParams.set("offset", String(pagina * POR_PAGINA));
-    const resposta = await fetch(url, { headers: { "s-api-key": token }, cache: "no-store", signal: AbortSignal.timeout(15000) });
+    const resposta = await pedirSunne(url, token);
     if (!resposta.ok) throw new Error(`Sunne HTTP ${resposta.status} em /${caminho}`);
     const corpo = (await resposta.json()) as Record<string, unknown> | null;
     const lista = corpo?.[chave];
@@ -186,7 +188,7 @@ async function contarPendencias(token: string, deals: SunneDeal[]): Promise<void
     await Promise.all(
       emValidacao.slice(i, i + 5).map(async (d) => {
         try {
-          const resposta = await fetch(new URL(`${BASE}/deals/${d.id}`), { headers: { "s-api-key": token }, cache: "no-store", signal: AbortSignal.timeout(15000) });
+          const resposta = await pedirSunne(new URL(`${BASE}/deals/${d.id}`), token);
           if (!resposta.ok) return;
           const corpo = (await resposta.json()) as { pendencies?: { status?: string }[] } | null;
           d.pendenciasAbertas = (corpo?.pendencies ?? []).filter((p) => p.status === "open" || p.status === "in_review").length;
@@ -230,7 +232,7 @@ export async function lerAssinaturasDoDia(hoje: string): Promise<[string, Assina
     await Promise.all(
       candidatos.slice(i, i + 5).map(async (d) => {
         try {
-          const resposta = await fetch(new URL(`${BASE}/deals/${d.id}`), { headers: { "s-api-key": token }, cache: "no-store", signal: AbortSignal.timeout(15000) });
+          const resposta = await pedirSunne(new URL(`${BASE}/deals/${d.id}`), token);
           if (!resposta.ok) return;
           const corpo = (await resposta.json()) as { contracts?: { status?: string; signedAt?: string | null }[] } | null;
           const assinadosHoje = (corpo?.contracts ?? []).filter(
@@ -265,7 +267,7 @@ export async function lerAssinaturasDosDias(dias: string[]): Promise<Map<string,
     await Promise.all(
       candidatos.slice(i, i + 5).map(async (d) => {
         try {
-          const resposta = await fetch(new URL(`${BASE}/deals/${d.id}`), { headers: { "s-api-key": token }, cache: "no-store", signal: AbortSignal.timeout(15000) });
+          const resposta = await pedirSunne(new URL(`${BASE}/deals/${d.id}`), token);
           if (!resposta.ok) { falhas += 1; return; }
           const corpo = (await resposta.json()) as { contracts?: { status?: string; signedAt?: string | null }[] } | null;
           const kwhJaContado = new Set<string>();
@@ -291,10 +293,42 @@ export async function lerAssinaturasDosDias(dias: string[]): Promise<Map<string,
   return resultado;
 }
 
-export const assinaturasDoDiaEmCache = unstable_cache(lerAssinaturasDoDia, ["sunne-assinaturas-dia-v2"], { revalidate: CACHE_SUNNE_SEGUNDOS, tags: ["sunne"] });
+// Leituras compartilhadas: quem pede ao mesmo tempo (cada vendedor de um quadro, telas abertas juntas) usa a mesma.
+export const lerRedeSunneCompartilhada = compartilhado(lerRedeSunne);
+export const lerAssinaturasDosDiasCompartilhada = compartilhado(lerAssinaturasDosDias);
 
-/** Mesma leitura, guardada em cache no servidor por alguns minutos. */
-export const redeSunneEmCache = unstable_cache(lerRedeSunne, ["sunne-rede-v5"], { revalidate: CACHE_SUNNE_SEGUNDOS, tags: ["sunne"] });
+export const assinaturasDoDiaEmCache = unstable_cache(compartilhado(lerAssinaturasDoDia), ["sunne-assinaturas-dia-v2"], { revalidate: CACHE_SUNNE_SEGUNDOS, tags: ["sunne"] });
+
+const CHAVE_ULTIMA_LEITURA = "sunne:rede";
+
+/** Lê a Sunne e guarda a leitura boa no banco (só o que o portal usa: sem nome, documento ou contato de cliente). */
+async function lerEGuardar(): Promise<SunneRede> {
+  const rede = await lerRedeSunneCompartilhada();
+  try {
+    const { error } = await createAdminClient().from("integracao_estado").upsert({ chave: CHAVE_ULTIMA_LEITURA, valor: rede, atualizado_em: rede.lidoEm });
+    if (error) console.error("Sunne: não guardou a última leitura:", error.message);
+  } catch (e) {
+    console.error("Sunne: não guardou a última leitura:", e);
+  }
+  return rede;
+}
+
+const redeEmCache = unstable_cache(lerEGuardar, ["sunne-rede-v6"], { revalidate: CACHE_SUNNE_SEGUNDOS, tags: ["sunne"] });
+
+/**
+ * Mesma leitura, em cache no servidor por alguns minutos, para as telas. Se a Sunne recusar, vale a última leitura
+ * boa (com o horário dela em `lidoEm`) em vez de os números sumirem. Quem grava no banco não usa esta função.
+ */
+export async function redeSunneEmCache(): Promise<SunneRede> {
+  try {
+    return await redeEmCache();
+  } catch (e) {
+    const { data } = await createAdminClient().from("integracao_estado").select("valor").eq("chave", CHAVE_ULTIMA_LEITURA).maybeSingle();
+    if (!data) throw e;
+    console.error("Sunne indisponível, usando a última leitura guardada:", e);
+    return data.valor as SunneRede;
+  }
+}
 
 // ---------------------------------------------------------------- vendedor de cada organização
 
