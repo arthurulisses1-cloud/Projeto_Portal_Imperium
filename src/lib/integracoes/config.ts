@@ -146,7 +146,9 @@ export const CRM_POR_NEGOCIO: Record<string, ConfigCrm> = {
     },
     regressaoDesfaz: true,
     // Os cards do WhatsApp do Marcus Ryquelme nascem com o dono da conta.
-    donosAutomaticos: { eventos: ["cmnnj373a001o37mdey2cjzap"] },
+    // Tráfego Pago (07/12/2026): o lead da campanha (Typebot/formulário, criado pela API) nasce no nome do Vinicius
+    // Campos Lopes desde 30/11; vai para o grupo de WhatsApp e o pré-vendas que responde primeiro assume.
+    donosAutomaticos: { eventos: ["cmnnj373a001o37mdey2cjzap"], inbound: ["cmpgx8bdr03563vmso99j5sz8"] },
     // Social Selling só entra com closer do comercial que fez a call (17/11/2026).
     closersPorCanal: {
       social_selling: [

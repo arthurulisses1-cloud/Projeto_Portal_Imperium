@@ -18,7 +18,7 @@ describe("pace de esforço (Pace por B.U)", () => {
   const ranking = {
     reunioes_agendadas: [
       { nome: "Vinícius Anastácio Ferreira", total: 14, leads: Array.from({ length: 14 }, () => lead("outbound")) },
-      { nome: "Marcus Ryquelme", total: 8, leads: Array.from({ length: 8 }, () => lead("outbound")) },
+      { nome: "Marcus Ryquelme", total: 8, leads: [...Array.from({ length: 6 }, () => lead("outbound")), lead("inbound"), lead("eventos")] },
       { nome: "Jorge Abudi", total: 6, leads: [...Array.from({ length: 5 }, () => lead("outbound")), lead("inbound")] },
     ],
     reunioes_realizadas: [{ nome: "Jorge Abudi", total: 3, leads: [lead("outbound"), lead("outbound"), lead("indicacao")] }],
@@ -28,11 +28,24 @@ describe("pace de esforço (Pace por B.U)", () => {
   it("meta do canal dividida entre quem trabalha nele; a da pessoa é a soma dos canais", () => {
     const jorge = e.preVendas.find((p) => p.id === JORGE)!.indicadores.reunioes_agendadas;
     const ryq = e.preVendas.find((p) => p.id === RYQ)!.indicadores.reunioes_agendadas;
-    expect(ryq.pace.meta).toBeCloseTo(metas.reunioes_agendadas.outbound! / 3);
-    expect(jorge.pace.meta).toBeCloseTo(metas.reunioes_agendadas.outbound! / 3 + metas.reunioes_agendadas.inbound!);
+    // Tráfego Pago e Eventos: os três pré-vendas trabalham (07/12/2026); Eventos não tem meta no forecast.
+    const metaPessoa = (metas.reunioes_agendadas.outbound! + metas.reunioes_agendadas.inbound!) / 3;
+    expect(ryq.pace.meta).toBeCloseTo(metaPessoa);
+    expect(jorge.pace.meta).toBeCloseTo(metaPessoa);
     expect(jorge.canais.map((c) => [c.canal, c.realizado])).toEqual([
       ["outbound", 5],
       ["inbound", 1],
+      ["eventos", 0],
+    ]);
+  });
+
+  it("cada pré-vendas soma Outbound, Tráfego Pago e Eventos", () => {
+    const ryq = e.preVendas.find((p) => p.id === RYQ)!.indicadores.reunioes_agendadas;
+    expect(ryq.pace.recebido).toBe(8);
+    expect(ryq.canais.map((c) => [c.canal, c.realizado, c.meta === null])).toEqual([
+      ["outbound", 6, false],
+      ["inbound", 1, false],
+      ["eventos", 1, true],
     ]);
   });
 

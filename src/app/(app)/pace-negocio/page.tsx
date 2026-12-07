@@ -676,6 +676,8 @@ function PaceIndividual({ meu, vendas, negocio, equipe, cor }: { meu: PaceCalcul
 
 // ------------------------------------------------------------ Pace Comercial (por B.U)
 
+/** "A, B e C". */
+const juntarE = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} e ${xs[xs.length - 1]}`);
 const CANAL_NOME: Record<string, string> = { outbound: "Outbound", inbound: "Tráfego Pago", indicacao: "Referidos", eventos: "Eventos", alternativo: "Canais alternativos" };
 const dec = (v: number) => v.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
 const COR_STATUS: Record<StatusPace, string> = {
@@ -858,7 +860,7 @@ function PaceComercial({ n, esforco, ano, mes }: { n: PaceNegocio; esforco: Esfo
                   <div className="min-w-0">
                     <p className="truncate font-semibold text-stone-100">{pv.nome}</p>
                     <p className="text-[11px] text-stone-500">
-                      Pré-vendas · {pv.indicadores.reunioes_agendadas.canais.filter((c) => c.meta != null).map((c) => CANAL_NOME[c.canal]).join(" e ")}
+                      Pré-vendas · {juntarE(pv.indicadores.reunioes_agendadas.canais.map((c) => CANAL_NOME[c.canal]))}
                     </p>
                   </div>
                 </div>
