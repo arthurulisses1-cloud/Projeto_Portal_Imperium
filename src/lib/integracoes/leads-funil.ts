@@ -69,7 +69,8 @@ export async function buscarListasGravadas(admin: SupabaseClient, slug: string, 
   return new Map(Object.entries(data.valor as Record<string, LeadEtapa[]>));
 }
 
-export type RankingGravado = Record<string, { nome: string; total: number; leads: { nome: string; data: string; canal: string; origem?: string | null; faturamento?: string | null }[] }[]>;
+/** Ranking por etapa. `usuario` (usuário do Pipefácil) e o `id` de cada lead só existem nos rankings gravados a partir de 08/12/2026. */
+export type RankingGravado = Record<string, { nome: string; usuario?: string | null; total: number; leads: { id?: string; nome: string; data: string; canal: string; origem?: string | null; faturamento?: string | null }[] }[]>;
 
 /** Ranking de pré-vendas gravado pela sincronização para o mês. null = sem ranking gravado. */
 export async function buscarRankingGravado(admin: SupabaseClient, slug: string, mes: string): Promise<RankingGravado | null> {

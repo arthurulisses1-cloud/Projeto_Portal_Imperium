@@ -191,7 +191,15 @@ function CartaoPace({ n, ano, mes, aberto }: { n: PaceNegocio; ano: number; mes:
           <ul className="mt-2 divide-y divide-imperium-line text-sm">
             {n.pessoas.map((x) => (
               <li key={x.id} className="flex items-center gap-3 py-1.5">
-                <span className="min-w-0 flex-1 truncate text-stone-200">{x.nome}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-stone-200">{x.nome}</span>
+                  {/* Vendas que a pessoa agendou e outra fechou: só informação, o recebido fica com quem fechou. */}
+                  {x.vendasOriginadas > 0 && (
+                    <span className="block text-[11px] text-stone-500" title="Vendas do mês que a pessoa agendou e outra pessoa fechou. O valor conta no recebido de quem fechou e não soma de novo.">
+                      originou {moeda(x.originado)} · {x.vendasOriginadas} {x.vendasOriginadas === 1 ? "venda" : "vendas"}
+                    </span>
+                  )}
+                </span>
                 <span className="w-24 shrink-0 text-xs text-stone-500">{rotuloCargo(x.cargo, x.role)}</span>
                 <span className="w-28 shrink-0 text-right text-stone-100">{moeda(x.recebido)}</span>
                 <span className="w-32 shrink-0 text-right text-xs text-stone-500">

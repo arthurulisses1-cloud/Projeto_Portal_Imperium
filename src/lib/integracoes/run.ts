@@ -380,7 +380,7 @@ async function syncCrm(supabase: SupabaseClient, slug: string, negocioId: string
     for (let mes = inicio.slice(0, 7); mes < fimExcl.slice(0, 7); mes = inicioDoMes(`${mes}-01`, 1).slice(0, 7)) {
       const ranking = rankingPreVendas(padrao.filter((v) => v.data.startsWith(mes)), eventos, cfg, responsaveis);
       const valor = Object.fromEntries(
-        Object.entries(ranking).map(([etapa, pessoas]) => [etapa, pessoas.map((p) => ({ nome: (p.pessoa && nomesUsuarios[p.pessoa]) || "Sem responsável", total: p.leads.length, leads: p.leads }))]),
+        Object.entries(ranking).map(([etapa, pessoas]) => [etapa, pessoas.map((p) => ({ nome: (p.pessoa && nomesUsuarios[p.pessoa]) || "Sem responsável", usuario: p.pessoa, total: p.leads.length, leads: p.leads }))]),
       );
       await supabase.from("integracao_estado").upsert({ chave: `ranking:${slug}:${mes}`, valor, atualizado_em: new Date().toISOString() });
     }
