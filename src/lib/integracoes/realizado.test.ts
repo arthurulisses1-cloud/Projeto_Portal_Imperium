@@ -854,3 +854,17 @@ describe("pré-vendas da venda = co-responsável (Acrópole)", () => {
     expect(CRM_POR_NEGOCIO.matchsales.coResponsavelPreVendasNaVenda).toBeUndefined();
   });
 });
+
+describe("conexão só no total do time (exceção por lead)", () => {
+  it("a conexão do lead da lista não vai para nenhum pré-vendas; as outras etapas e os outros leads seguem a regra", async () => {
+    const { creditarPessoas } = await import("./realizado");
+    const id = "4327cb99-2aaf-472e-8818-8f512941bfa8";
+    const d = deal({ deal_id: id, canal: "eventos", responsavel_user_id: "ex", sdr_user_id: "ex", criado_em: "2026-09-23T17:41:01Z" });
+    const outro = deal({ deal_id: "o", canal: "eventos", responsavel_user_id: "ana", criado_em: "2026-09-23T17:41:01Z" });
+    const conectado = "5c57fc8e-816e-413a-927d-07a4ecedd076";
+    const eventos = [ev(id, conectado, "2026-11-05T17:25:29Z"), ev("o", conectado, "2026-11-05T17:25:29Z")];
+    const itens = leadsDoRealizado([d, outro], eventos, cfg, "2026-11-01", "2026-12-01");
+    expect(itens.filter((x) => x.etapa === "conectados")).toHaveLength(2); // o total do time não muda
+    expect(creditarPessoas(itens, eventos, cfg, new Map()).map((x) => x.etapa)).toEqual(["pv:ana:conectados"]);
+  });
+});
