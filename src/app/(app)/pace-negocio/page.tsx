@@ -13,7 +13,7 @@ import {
   veConsolidado,
   nomeEquipe,
 } from "@/lib/negocios";
-import { CARGOS_QUE_VENDEM, buscarPaceNegocios, calcularPace, diasUteis, limitesDoMes, type PaceCalculado, type PaceNegocio, type StatusPace } from "@/lib/pace-negocio";
+import { CARGOS_QUE_VENDEM, buscarPaceNegocios, calcularPace, diasUteis, limitesDoMes, type PaceCalculado, type PaceNegocio, type StatusPace, type VendaDaPessoa } from "@/lib/pace-negocio";
 import { buscarPainelHead, type PainelHead } from "@/lib/head-negocio";
 import { buscarPainelEnergia } from "@/lib/energy-time";
 import { MuralEnergia } from "@/components/negocio/PainelEnergia";
@@ -27,6 +27,7 @@ import { buscarAcumuladoKwhSunne } from "@/lib/sunne";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getViewerContext } from "@/lib/preview";
 import { faixasAcima100k, pctAcima100k, resumirAcima100k } from "@/lib/faturamento-100k";
+import { nomesDosProdutos } from "@/lib/produtos-crm";
 import { CARGOS_PRE_VENDAS, buscarPainelSdr, ehGestorDeSdrs, somarPreVendas, temPainelSdr } from "@/lib/sdr-negocio";
 import { CARGOS_CLOSER, SLUG_VORP, ehPainelCloser } from "@/lib/closer-negocio";
 import { AvisoSdr, BarraMes, PaceEsforcoCard, QuadradosSdr, TabelaPaceDiario } from "@/components/negocio/PainelSdr";
@@ -123,6 +124,35 @@ function CartaoKwh({ n, pace, acumulado, ano, mes }: { n: PaceNegocio; pace: Pac
   );
 }
 
+/** Valor da pessoa na lista "Por pessoa": as vendas que ela fechou ou originou. Ao passar o mouse, cada venda com a
+ *  empresa, o produto, o valor e o papel dela. A mesma venda pode aparecer no closer e no pré-vendas que agendou. */
+function ValorComVendas({ valor, vendas }: { valor: number; vendas: VendaDaPessoa[] }) {
+  if (vendas.length === 0) return <span className="text-stone-100">{moeda(valor)}</span>;
+  return (
+    <span className="group relative inline-block text-stone-100" tabIndex={0}>
+      <span className="cursor-help underline decoration-stone-500 decoration-dotted underline-offset-4">{moeda(valor)}</span>
+      <span className="pointer-events-none invisible absolute right-0 top-full z-30 mt-1 w-80 rounded-md border border-imperium-line bg-imperium-surface p-2 text-left font-normal opacity-0 shadow-xl transition-opacity group-hover:pointer-events-auto group-hover:visible group-hover:opacity-100 group-focus:pointer-events-auto group-focus:visible group-focus:opacity-100">
+        <span className="mb-1 block text-[10px] uppercase tracking-widest text-stone-500">
+          {vendas.length} {vendas.length === 1 ? "venda" : "vendas"} · {moeda(valor)}
+        </span>
+        <span className="block max-h-72 space-y-1.5 overflow-y-auto">
+          {vendas.map((v, i) => (
+            <span key={i} className="block text-[11px] leading-tight">
+              <span className="flex items-baseline justify-between gap-2">
+                <span className="min-w-0 truncate text-stone-100">{v.cliente ?? "(sem empresa)"}</span>
+                <span className="shrink-0 tabular-nums text-stone-200">{moeda(v.valor)}</span>
+              </span>
+              <span className="block text-stone-500">
+                {v.data.slice(8, 10)}/{v.data.slice(5, 7)} · {nomesDosProdutos(v.produto) ?? "produto não informado"} · {v.papel === "fechou" ? "fechou" : "originou (agendou)"}
+              </span>
+            </span>
+          ))}
+        </span>
+      </span>
+    </span>
+  );
+}
+
 function CartaoPace({ n, ano, mes, aberto }: { n: PaceNegocio; ano: number; mes: number; aberto: boolean }) {
   const cor = NEGOCIO_COR[n.negocio.slug] ?? "201 162 74";
   const p = n.pace;
@@ -191,17 +221,11 @@ function CartaoPace({ n, ano, mes, aberto }: { n: PaceNegocio; ano: number; mes:
           <ul className="mt-2 divide-y divide-imperium-line text-sm">
             {n.pessoas.map((x) => (
               <li key={x.id} className="flex items-center gap-3 py-1.5">
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-stone-200">{x.nome}</span>
-                  {/* Vendas que a pessoa agendou e outra fechou: só informação, o recebido fica com quem fechou. */}
-                  {x.vendasOriginadas > 0 && (
-                    <span className="block text-[11px] text-stone-500" title="Vendas do mês que a pessoa agendou e outra pessoa fechou. O valor conta no recebido de quem fechou e não soma de novo.">
-                      originou {moeda(x.originado)} · {x.vendasOriginadas} {x.vendasOriginadas === 1 ? "venda" : "vendas"}
-                    </span>
-                  )}
-                </span>
+                <span className="min-w-0 flex-1 truncate text-stone-200">{x.nome}</span>
                 <span className="w-24 shrink-0 text-xs text-stone-500">{rotuloCargo(x.cargo, x.role)}</span>
-                <span className="w-28 shrink-0 text-right text-stone-100">{moeda(x.recebido)}</span>
+                <span className="w-28 shrink-0 text-right">
+                  <ValorComVendas valor={x.valorNaLista} vendas={x.vendasDaLista} />
+                </span>
                 <span className="w-32 shrink-0 text-right text-xs text-stone-500">
                   {x.cargo === "head" ? (p.meta > 0 ? `meta da B.U ${moeda(p.meta)}` : "líder da B.U") : x.meta === null ? "meta de esforço" : `meta ${moeda(x.meta)}`}
                 </span>

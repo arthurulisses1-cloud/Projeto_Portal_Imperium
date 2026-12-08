@@ -100,15 +100,18 @@ export type PessoaPace = {
   recebido: number;
   /** Quantidade de vendas no mês. */
   vendas: number;
-  /** Vendas originadas: as do mês que a pessoa agendou e outra pessoa fechou (valor e quantidade). Informativo: o
-   *  recebido de cada venda continua só com quem fechou. */
-  originado: number;
-  vendasOriginadas: number;
+  /** Lista "Por pessoa" do Pace: as vendas do mês que a pessoa fechou ou originou (agendou), cada venda uma vez só
+   *  para ela, e a soma. Não muda o recebido (que é só de quem fechou) nem o total do time. */
+  vendasDaLista: VendaDaPessoa[];
+  valorNaLista: number;
   /** Meta individual (divisão igual entre closers e executivos); null para Head (meta da unidade) e pré-vendas. */
   meta: number | null;
   /** Papel no portal (o Diretor aparece como Diretor Comercial). */
   role?: string | null;
 };
+
+/** Venda na lista de uma pessoa: "fechou" (responsável no Ganho) ou "originou" (agendou e outra pessoa fechou). */
+export type VendaDaPessoa = { cliente: string | null; produto: string | null; valor: number; data: string; papel: "fechou" | "originou" };
 
 export type PaceNegocio = {
   negocio: { id: string; slug: string; nome: string; equipe_nome: string | null; equipe_bandeira: string | null; status: string };
@@ -125,29 +128,34 @@ export type PaceNegocio = {
 export const CARGOS_QUE_VENDEM = ["executivo", "closer"];
 
 /**
- * Vendas originadas por perfil do portal (pura): as vendas do mês que estão no ranking de pré-vendas gravado pela
- * sincronização (quem era o responsável quando o lead chegou em Reunião Agendada), ligadas pelo id do lead. A venda
- * que a própria pessoa fechou fica de fora: já está no recebido dela. `perfis`: usuário do Pipefácil → perfil.
+ * Vendas de cada perfil do portal para a lista "Por pessoa" (pura, 08/12/2026): quem fechou (profile_id) leva a venda
+ * como "fechou"; quem a originou leva como "originou". Quem originou é o do ranking de pré-vendas gravado pela
+ * sincronização (o responsável quando o lead chegou em Reunião Agendada), ligado pelo id do lead. Quem agendou e
+ * fechou a mesma venda a tem uma vez só, como "fechou". `perfis`: usuário do Pipefácil → perfil.
  */
-export function vendasOriginadas(
+export function vendasPorPessoa(
   ranking: RankingGravado | null,
   perfis: Record<string, string>,
-  vendas: { profile_id: string | null; crm_deal_id?: string | null; valor: number }[],
-): Map<string, { valor: number; qtd: number }> {
-  const out = new Map<string, { valor: number; qtd: number }>();
-  const porLead = new Map(vendas.filter((v) => v.crm_deal_id).map((v) => [v.crm_deal_id as string, v]));
+  vendas: { profile_id: string | null; crm_deal_id?: string | null; valor: number; data: string; cliente?: string | null; produto?: string | null }[],
+): Map<string, VendaDaPessoa[]> {
+  const originador = new Map<string, string>();
   for (const p of ranking?.vendas ?? []) {
     const perfil = p.usuario ? perfis[p.usuario] : undefined;
     if (!perfil) continue;
-    for (const l of p.leads) {
-      const v = l.id ? porLead.get(l.id) : undefined;
-      if (!v || v.profile_id === perfil) continue;
-      const atual = out.get(perfil) ?? { valor: 0, qtd: 0 };
-      atual.valor += Number(v.valor);
-      atual.qtd += 1;
-      out.set(perfil, atual);
-    }
+    for (const l of p.leads) if (l.id) originador.set(l.id, perfil);
   }
+  const out = new Map<string, VendaDaPessoa[]>();
+  const incluir = (perfil: string, v: (typeof vendas)[number], papel: VendaDaPessoa["papel"]) => {
+    const lista = out.get(perfil) ?? [];
+    lista.push({ cliente: v.cliente ?? null, produto: v.produto ?? null, valor: Number(v.valor), data: v.data, papel });
+    out.set(perfil, lista);
+  };
+  for (const v of vendas) {
+    if (v.profile_id) incluir(v.profile_id, v, "fechou");
+    const quem = v.crm_deal_id ? originador.get(v.crm_deal_id) : undefined;
+    if (quem && quem !== v.profile_id) incluir(quem, v, "originou");
+  }
+  out.forEach((lista) => lista.sort((a, b) => a.data.localeCompare(b.data)));
   return out;
 }
 
@@ -175,7 +183,7 @@ export async function buscarPaceNegocios(
   const mesStr = inicio.slice(0, 7);
   const [{ data: metas }, { data: vendas }, { data: membros }, ganhosCrm, { data: estados }] = await Promise.all([
     supabase.from("metas_negocio").select("negocio_id, meta_recebimento").eq("ano", ano).eq("mes", mes).in("negocio_id", ids),
-    supabase.from("vendas").select("id, negocio_id, profile_id, indicador_id, crm_deal_id, valor, data").in("negocio_id", ids).gte("data", inicio).lt("data", fimExcl).range(0, 19999),
+    supabase.from("vendas").select("id, negocio_id, profile_id, indicador_id, crm_deal_id, valor, data, cliente, produto").in("negocio_id", ids).gte("data", inicio).lt("data", fimExcl).range(0, 19999),
     supabase.from("profile_negocios").select("negocio_id, cargo, profiles!inner(id, full_name, ativo, role)").in("negocio_id", ids),
     buscarGanhosCrm(lista, inicio, fimExcl),
     // Ranking de pré-vendas e vínculo Pipefácil → portal, gravados pela sincronização (tabela só do service role).
@@ -206,7 +214,7 @@ export async function buscarPaceNegocios(
     const meta = Math.round(metaForecast(n.slug, ano, mes)) || (metaPor.get(n.id) ?? 0);
     // Negócio com recebidoPeloCrm (Energy): Ganhos do CRM, sem pessoa do portal; os demais, tabela vendas.
     const crm = ganhosCrm.get(n.id);
-    const todas: { id?: string; profile_id: string | null; indicador_id?: string | null; crm_deal_id?: string | null; valor: number; data: string }[] = crm
+    const todas: { id?: string; profile_id: string | null; indicador_id?: string | null; crm_deal_id?: string | null; cliente?: string | null; produto?: string | null; valor: number; data: string }[] = crm
       ? crm.map((g) => ({ profile_id: null, valor: g.valor, data: g.data }))
       : (vendas ?? []).filter((v) => v.negocio_id === n.id);
     // Vorp Finance: venda do fundo do Matri sem o dono nem o participante no time do Finance vai para o "Extra".
@@ -216,9 +224,9 @@ export async function buscarPaceNegocios(
     const doNegocio = extraVendas.length > 0 ? todas.filter((v) => !ehExtra(v)) : todas;
     const extra = n.slug === "vorp-finance" ? { recebido: extraVendas.reduce((s, v) => s + Number(v.valor), 0), vendas: extraVendas.length } : null;
     const recebido = doNegocio.reduce((s, v) => s + Number(v.valor), 0);
-    const originadas = crm
-      ? new Map<string, { valor: number; qtd: number }>()
-      : vendasOriginadas(
+    const daLista = crm
+      ? new Map<string, VendaDaPessoa[]>()
+      : vendasPorPessoa(
           (estado.get(`ranking:${n.slug}:${mesStr}`) as RankingGravado | undefined) ?? null,
           (estado.get(`pipefacil:${n.slug}:perfis`) as Record<string, string> | undefined) ?? {},
           doNegocio,
@@ -253,11 +261,11 @@ export async function buscarPaceNegocios(
         role: m.role,
         recebido: porPessoa.get(m.id) ?? 0,
         vendas: qtdPorPessoa.get(m.id) ?? 0,
-        originado: originadas.get(m.id)?.valor ?? 0,
-        vendasOriginadas: originadas.get(m.id)?.qtd ?? 0,
+        vendasDaLista: daLista.get(m.id) ?? [],
+        valorNaLista: (daLista.get(m.id) ?? []).reduce((s, v) => s + v.valor, 0),
         meta: CARGOS_QUE_VENDEM.includes(m.cargo) ? metaIndividual : null,
       }))
-      .sort((a, b) => b.recebido - a.recebido || b.originado - a.originado || a.nome.localeCompare(b.nome, "pt-BR"));
+      .sort((a, b) => b.valorNaLista - a.valorNaLista || b.recebido - a.recebido || a.nome.localeCompare(b.nome, "pt-BR"));
 
     return { negocio: n, pace: calcularPace({ meta, recebido, hoje, ano, mes }), acumulado, pessoas, extra };
   });
