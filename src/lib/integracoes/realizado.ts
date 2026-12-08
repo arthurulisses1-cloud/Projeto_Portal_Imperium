@@ -443,7 +443,8 @@ const ETAPAS_DO_AGENDAMENTO = ["reunioes_agendadas", "reunioes_realizadas", "pro
 /**
  * Quem leva cada contagem no funil por pré-vendas (as regras do Pace e do sistema antigo): da reunião
  * agendada em diante, quem era o responsável pelo lead no agendamento (a realizada, a proposta e a venda
- * vão para quem agendou); leads e MQL, o responsável na criação; conectados, o responsável na conexão.
+ * vão para quem agendou); leads e MQL, o responsável na criação (com cfg.janelaDistribuicaoMin, quem ficou com o lead
+ * ao fim da distribuição); conectados, o responsável na conexão.
  * Sem histórico do momento, o pré-vendas do lead, senão o responsável atual. Referidos não têm pré-vendas.
  * Dono automático do canal (cfg.donosAutomaticos): o lead e a conexão vão para o responsável seguinte; se
  * ninguém assumiu o lead, continuam com ele. A venda, nos negócios em que o co-responsável é o pré-vendas da
@@ -453,7 +454,7 @@ export function pessoaDaContagem(
   it: LeadDoRealizado,
   marcos: Partial<Record<Nivel, string>> | undefined,
   hist: [string, string][] | undefined,
-  cfg?: Pick<ConfigCrm, "donosAutomaticos" | "coResponsavelPreVendasNaVenda" | "conexoesSoDoTime">,
+  cfg?: Pick<ConfigCrm, "donosAutomaticos" | "coResponsavelPreVendasNaVenda" | "conexoesSoDoTime" | "janelaDistribuicaoMin">,
 ): string | null {
   if (it.canal === "indicacao") return null;
   const d = it.deal;
@@ -463,7 +464,7 @@ export function pessoaDaContagem(
     const seguinte = [...(hist ?? [])]
       .sort((a, b) => Date.parse(a[0]) - Date.parse(b[0]))
       .find(([em, r]) => Date.parse(em) > Date.parse(iso) && !automaticos.includes(r));
-    // O histórico só tem mudanças de etapa: troca de dono sem mover o card aparece só no responsável atual.
+    // Sem as trocas de dono no histórico (negócio sem janela de distribuição), quem assumiu sem mover o card só aparece no responsável atual.
     const atual = d.sdr_user_id ?? d.responsavel_user_id;
     return seguinte?.[1] ?? (atual && !automaticos.includes(atual) ? atual : quem);
   };
@@ -475,7 +476,9 @@ export function pessoaDaContagem(
     const t = marcos?.[NIVEL.conectado];
     return assumido((t ? responsavelEm(hist, t) : null) ?? d.sdr_user_id ?? d.responsavel_user_id, t);
   }
-  if (base === "leads" || base === "mql") return assumido((d.criado_em ? responsavelEm(hist, d.criado_em) : null) ?? d.responsavel_user_id, d.criado_em);
+  // Lead e MQL: o responsável na criação ou, com a janela de distribuição, quem ficou com o lead ao fim dela.
+  const janela = Math.max(1000, (cfg?.janelaDistribuicaoMin ?? 0) * 60000);
+  if (base === "leads" || base === "mql") return assumido((d.criado_em ? responsavelEm(hist, d.criado_em, janela) : null) ?? d.responsavel_user_id, d.criado_em);
   return null;
 }
 

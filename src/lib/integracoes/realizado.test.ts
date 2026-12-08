@@ -868,3 +868,23 @@ describe("conexão só no total do time (exceção por lead)", () => {
     expect(creditarPessoas(itens, eventos, cfg, new Map()).map((x) => x.etapa)).toEqual(["pv:ana:conectados"]);
   });
 });
+
+describe("distribuição do lead do Tráfego (janela de 2 h)", () => {
+  it("o lead vai para quem ficou com ele depois da distribuição; redistribuição dias depois não muda", async () => {
+    const { creditarPessoas } = await import("./realizado");
+    const criado = "2026-11-30T11:24:23Z";
+    const grupo = deal({ deal_id: "g", canal: "trafego", responsavel_user_id: "vinicius", criado_em: criado });
+    const velho = deal({ deal_id: "v", canal: "trafego", responsavel_user_id: "marcus", criado_em: "2026-11-04T17:30:00Z" });
+    const resp = new Map<string, [string, string][]>([
+      // nasce com o dono automático, passa pelo Diretor (automação) e o vendedor do grupo assume em 24 min
+      ["g", [[criado, "cmpgx8bdr03563vmso99j5sz8"], ["2026-11-30T11:24:25Z", "diretor"], ["2026-11-30T11:48:52Z", "vinicius"]]],
+      // nasce com o Jorge e é redistribuído 20 dias depois
+      ["v", [["2026-11-04T17:30:00Z", "jorge"], ["2026-11-25T13:50:00Z", "marcus"]]],
+    ]);
+    const itens = leadsDoRealizado([grupo, velho], [], cfg, "2026-11-01", "2026-12-01");
+    const pv = creditarPessoas(itens, [], cfg, resp).map((x) => x.etapa);
+    expect(pv).toContain("pv:vinicius:leads");
+    expect(pv).toContain("pv:jorge:leads");
+    expect(pv.filter((e) => e.startsWith("pv:diretor") || e.startsWith("pv:marcus"))).toEqual([]);
+  });
+});

@@ -64,6 +64,10 @@ export type ConfigCrm = {
   /** Leads (id) cuja conexão conta só no total do time, sem ir para nenhum pré-vendas no filtro do funil (ex.: conectou
    *  com um usuário que já saiu do Pipefácil e aparecia como "Sem nome"). */
   conexoesSoDoTime?: string[];
+  /** Distribuição do lead logo depois de criado (ex.: nasce com o dono automático, vai para o grupo do WhatsApp e o
+   *  vendedor que pegou vira o responsável): lead e MQL contam para quem é o responsável este tanto de minutos depois da
+   *  criação. Liga a leitura das trocas de responsável do Pipefácil. Troca depois disso (redistribuição) não muda. */
+  janelaDistribuicaoMin?: number;
   /** Conexões marcadas à mão em leads que nunca responderam, antes de o CRM mover para Conectados só com a
    *  resposta do lead: a entrada desses leads numa etapa de conexão antes de `ate` não conta. Etapas acima
    *  (agendada em diante) seguem valendo. */
@@ -157,6 +161,8 @@ export const CRM_POR_NEGOCIO: Record<string, ConfigCrm> = {
     // Campos Lopes desde 30/11; vai para o grupo de WhatsApp e o pré-vendas que responde primeiro assume.
     donosAutomaticos: { eventos: ["cmnnj373a001o37mdey2cjzap"], inbound: ["cmpgx8bdr03563vmso99j5sz8"] },
     coResponsavelPreVendasNaVenda: true,
+    // Lead do Tráfego pego no grupo do WhatsApp: a troca de dono acontece em minutos (nov/2026: até 1 h); redistribuição vem dias depois.
+    janelaDistribuicaoMin: 120,
     // #16865 Treno Fitness (Eventos): conectou em 05/11/2026 com um usuário que saiu do Pipefácil (decisão do Diretor, 08/12/2026).
     conexoesSoDoTime: ["4327cb99-2aaf-472e-8818-8f512941bfa8"],
     // Social Selling só entra com closer do comercial que fez a call (17/11/2026).
