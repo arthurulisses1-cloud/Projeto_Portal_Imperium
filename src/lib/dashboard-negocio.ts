@@ -6,7 +6,7 @@ import { PARAMETROS, indiceMes, vendasDoMes } from "@/lib/forecast-negocios";
 import { CANAIS_OCASIONAIS } from "@/lib/integracoes/config";
 import { buscarGanhosCrm } from "@/lib/recebido-crm";
 
-export type MixCanal = { canal: "outbound" | "inbound" | "indicacao" | "eventos" | "alternativo" | "sem_canal"; qtd: number; valor: number };
+export type MixCanal = { canal: "outbound" | "inbound" | "indicacao" | "eventos" | "alternativo" | "sem_canal"; qtd: number; valor: number; mrr: number };
 
 /** Vendas de canais alternativos: as de canal fora dos funis e as dos canais ocasionais (seção recolhida, ex.:
  *  Eventos), que também contam no funil deles. É só uma lista: no recebido cada venda soma uma vez. */
@@ -79,9 +79,10 @@ export async function buscarDashboardNegocio(supabase: SupabaseClient, slug: str
   const mixMap = new Map<MixCanal["canal"], MixCanal>();
   for (const v of lista) {
     const canal = (v.canal ?? "sem_canal") as MixCanal["canal"];
-    const atual = mixMap.get(canal) ?? { canal, qtd: 0, valor: 0 };
+    const atual = mixMap.get(canal) ?? { canal, qtd: 0, valor: 0, mrr: 0 };
     atual.qtd += 1;
     atual.valor += Number(v.valor);
+    atual.mrr += Number(v.mrr ?? 0);
     mixMap.set(canal, atual);
   }
 

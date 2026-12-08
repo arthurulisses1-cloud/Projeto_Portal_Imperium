@@ -23,6 +23,8 @@ import { resumirPerdidos, type PerdidosGravados } from "@/lib/perdidos";
 import PerdidosEstudo from "@/components/negocio/PerdidosEstudo";
 import { buscarResumoSunne, type SunneResumo } from "@/lib/sunne";
 import ContasSunne from "@/components/negocio/ContasSunne";
+import MetasPorCanal from "@/components/negocio/MetasPorCanal";
+import { metasPorCanal } from "@/lib/metas-por-canal";
 import { buscarLigacoesSunne, type LigacoesResumo } from "@/lib/api4com";
 import { calcularPace, type PaceCalculado, type StatusPace } from "@/lib/pace-negocio";
 import { metaKwhForecast } from "@/lib/forecast-negocios";
@@ -162,6 +164,7 @@ export default async function NegocioDashboardPage({
   const seg = mes === 12 ? `${ano + 1}-01` : `${ano}-${String(mes + 1).padStart(2, "0")}`;
   const mesParam = `${ano}-${String(mes).padStart(2, "0")}`;
   const totalMix = dados.vendas.mix.reduce((s, x) => s + x.valor, 0);
+  const quadroCanais = metasPorCanal(atual.slug, ano, mes, dados.vendas.mix);
   const integradas = etapasIntegradas(atual.slug);
   const inicioMes = `${mesParam}-01`;
   const fimMesExcl = `${seg}-01`;
@@ -721,6 +724,9 @@ export default async function NegocioDashboardPage({
           </div>
         </SecaoRecolhivel>
       )}
+
+      {/* Recebido e MRR em R$ por canal, contra a meta */}
+      {quadroCanais && <MetasPorCanal quadro={quadroCanais} nomes={CANAL} mesLabel={`${String(mes).padStart(2, "0")}/${ano}`} extra={dados.pace.extra?.recebido} />}
 
       {/* Energy: contas na plataforma Sunne (todos os canais) até a validação e o desfecho */}
       {atual.slug === "vorp-energy" && sunne && <ContasSunne lidoEm={sunne.lidoEm} contas={sunne.contas} consolidado={sunne.consolidado} cor={cor} mesLabel={`${String(mes).padStart(2, "0")}/${ano}`} />}
