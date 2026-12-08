@@ -924,7 +924,10 @@ function PaceComercial({ n, esforco, ano, mes }: { n: PaceNegocio; esforco: Esfo
                       {moeda(pc.recebido)} {pc.meta > 0 && <span className="text-xs font-normal text-stone-500">de {moeda(pc.meta)}</span>}
                     </p>
                     <BarraPace p={pc} />
-                    <p className="mt-1 text-[11px] text-stone-500">{linhaFalta(pc, moeda)}</p>
+                    <p className="mt-1 text-[11px] text-stone-500">
+                      {pc.meta > 0 ? `deveria estar em ${moeda(pc.esperadoAteHoje)} · ` : ""}
+                      {linhaFalta(pc, moeda)}
+                    </p>
                   </div>
                   <div className="grid grid-cols-2 gap-3 text-sm">
                     <div>
