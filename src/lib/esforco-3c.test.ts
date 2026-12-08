@@ -115,6 +115,41 @@ describe("performance por pré-vendas e diagnóstico (versão nova do painel ant
   });
 });
 
+describe("tentativa do dono da campanha mesmo quando outro pré-vendas atende (regra do Dashboard)", () => {
+  // Campanha do Jorge: o discador discou 3 vezes; uma o Vinícius atendeu (dez/2026: 12 assim em 03/12).
+  const b = (p: Record<string, unknown>) =>
+    enxugar({ call_date: "2026-12-03 10:00:00", agent: "-", agent_id: null, has_agent: false, campaign: "Jorge Abudi", campaign_id: 1, list: "Lista J", status_id: 9, speaking_with_agent_time: "00:00:00", ...p });
+  const ligs = [
+    b({}),
+    b({ call_date: "2026-12-03 08:05:00", agent: "Vinicius Ferreira", agent_id: 2, has_agent: true, status_id: 7, speaking_with_agent_time: "00:02:00", qualification: "Sem interesse" }),
+    b({ agent: "Jorge Abudi", agent_id: 3, has_agent: true, status_id: 7, speaking_with_agent_time: "00:00:30" }),
+    b({ campaign: "Vinicius Ferreira", campaign_id: 2, list: "Lista V", call_date: "2026-12-03 09:00:00" }),
+  ];
+
+  it("tabela por pré-vendas: tentativas pela campanha, alôs e conexões por quem atendeu", () => {
+    const p = agregar("vorp", ligs, "2026-12-03", "2026-12-03", {}, 60);
+    expect(p.porPreVendas.map((x) => [x.nome, x.ligacoes, x.alos, x.conexoes])).toEqual([
+      ["Vinicius Ferreira", 1, 1, 1],
+      ["Jorge Abudi", 3, 1, 0],
+    ]);
+    expect(p.tentativasPorPessoaDia).toEqual({ "Jorge Abudi": { "2026-12-03": 3 }, "Vinicius Ferreira": { "2026-12-03": 1 } });
+    // primeira tentativa: a das 08:05 é da campanha do Jorge, mesmo atendida pelo Vinícius
+    expect(p.primeiraPorPessoaDia).toEqual({ "Jorge Abudi": { "2026-12-03": "08:05:00" }, "Vinicius Ferreira": { "2026-12-03": "09:00:00" } });
+    expect(p.porPessoaDiaLista["Vinicius Ferreira"]["2026-12-03"]).toEqual({ "Lista J": { ligacoes: 0, alos: 1, conexoes: 1 }, "Lista V": { ligacoes: 1, alos: 0, conexoes: 0 } });
+    expect(p.totais).toMatchObject({ ligacoes: 4, alos: 2, conexoes: 1 });
+  });
+
+  it("filtro de pré-vendas: as tentativas das campanhas dele e o que ele atendeu", () => {
+    const jorge = agregar("vorp", ligs, "2026-12-03", "2026-12-03", { agentes: ["Jorge Abudi"] }, 60);
+    expect(jorge.totais).toMatchObject({ ligacoes: 3, alos: 1, conexoes: 0 });
+    const vini = agregar("vorp", ligs, "2026-12-03", "2026-12-03", { agentes: ["Vinicius Ferreira"] }, 60);
+    expect(vini.totais).toMatchObject({ ligacoes: 1, alos: 1, conexoes: 1 });
+    expect(vini.qualificacaoConexoes).toEqual([{ nome: "Sem interesse", ligacoes: 1 }]);
+    expect(vini.porDiagnostico.find((d) => d.id === "caixa_postal")!.ligacoes).toBe(1);
+    expect(vini.porDiagnostico.find((d) => d.id === "atendida")!.ligacoes).toBe(0);
+  });
+});
+
 describe("tentativas por pré-vendas por dia", () => {
   it("soma por pessoa e dia, e o total do dia bate com as tentativas", async () => {
     const { agregar, enxugar } = await import("./esforco-3c");

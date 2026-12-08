@@ -197,8 +197,10 @@ export function origemDaLista(slug: string, lista: string | null): string | null
 }
 
 /**
- * Agrega as ligações do período (pura). O discador disca sem agente, então a ligação é da campanha:
- * ligações, status e falhas contam tudo; com filtro de pré-vendas, só as ligações deles entram.
+ * Agrega as ligações do período (pura). Tentativa é do dono da campanha (o discador disca pela campanha, que
+ * leva o nome de quem a trabalha), mesmo quando outro pré-vendas atende; alô e conexão são de quem atendeu. É a
+ * regra do funil do Dashboard (tentativas por campanha, alôs e conexões por agente: integracoes/tresc.ts).
+ * Sem filtro de pré-vendas, tudo conta; com filtro, as tentativas das campanhas deles e o que eles atenderam.
  */
 export function agregar(slug: string, ligacoes: Ligacao[], de: string, ate: string, filtro: Filtro, segundosConexao: number): PainelEsforco {
   const ordenar = (xs: (string | null)[]) => Array.from(new Set(xs.filter((x): x is string => !!x))).sort((a, b) => a.localeCompare(b, "pt-BR"));
@@ -209,12 +211,15 @@ export function agregar(slug: string, ligacoes: Ligacao[], de: string, ate: stri
   };
   const soAg = filtro.agentes?.length ? new Set(filtro.agentes) : null;
   const donos = new Map(opcoes.campanhas.map((c) => [c, donoDaCampanha(c, opcoes.agentes)]));
-  /** Pré-vendas da ligação: quem atendeu; sem agente (discador), o dono da campanha. */
-  const pessoa = (l: Ligacao) => l.agente ?? donos.get(l.campanha) ?? null;
+  /** De quem é a tentativa: o dono da campanha; campanha sem dono, quem atendeu. */
+  const deQuemTentativa = (l: Ligacao) => donos.get(l.campanha) ?? l.agente ?? null;
+  /** Quem atendeu (alô e conexão); sem agente, o dono da campanha. */
+  const quemAtendeu = (l: Ligacao) => l.agente ?? donos.get(l.campanha) ?? null;
+  const doPv = (quem: string | null) => !soAg || (quem !== null && soAg.has(quem));
   const soCamp = filtro.campanhas?.length ? new Set(filtro.campanhas) : null;
   const soLista = filtro.listas?.length ? new Set(filtro.listas) : null;
   const doFiltro = ligacoes.filter(
-    (l) => (!soAg || (pessoa(l) !== null && soAg.has(pessoa(l) as string))) && (!soCamp || soCamp.has(l.campanha)) && (!soLista || (l.lista && soLista.has(l.lista))),
+    (l) => (doPv(deQuemTentativa(l)) || doPv(quemAtendeu(l))) && (!soCamp || soCamp.has(l.campanha)) && (!soLista || (l.lista && soLista.has(l.lista))),
   );
 
   const totais = { ...zero(), dmc: 0, faladoTotal: 0, faladoMedio: 0, faladoMediano: 0 };
@@ -237,25 +242,33 @@ export function agregar(slug: string, ligacoes: Ligacao[], de: string, ate: stri
   const mais = (m: Map<string, number>, k: string) => m.set(k, (m.get(k) ?? 0) + 1);
 
   for (const l of doFiltro) {
-    const alo = ehAlo(l);
-    const con = ehConexao(l, segundosConexao);
+    const dono = deQuemTentativa(l);
+    const atendeu = quemAtendeu(l);
+    // Com filtro de pré-vendas, a ligação pode entrar só pela tentativa (campanha dele, outro atendeu) ou só
+    // pelo atendimento (ele atendeu na campanha de outro).
+    const tentativa = doPv(dono);
+    const atendida = doPv(atendeu);
+    const alo = atendida && ehAlo(l);
+    const con = atendida && ehConexao(l, segundosConexao);
+    const conversao = atendida && l.conversao;
     const conta = (c: Contagem) => {
-      c.ligacoes++;
+      if (tentativa) c.ligacoes++;
       if (alo) c.alos++;
       if (con) c.conexoes++;
-      if (l.conversao) c.conversoes++;
+      if (conversao) c.conversoes++;
     };
     conta(totais);
-    if (l.dmc) totais.dmc++;
+    if (atendida && l.dmc) totais.dmc++;
     if (alo) {
       totais.faladoTotal += l.falado;
       falados.push(l.falado);
     }
-    const d = dias.get(l.data.slice(0, 10));
+    const dia = l.data.slice(0, 10);
+    const d = dias.get(dia);
     if (d) conta(d);
     const h = horas[Number(l.data.slice(11, 13))];
     if (h) {
-      h.ligacoes++;
+      if (tentativa) h.ligacoes++;
       if (alo) h.alos++;
       if (con) h.conexoes++;
     }
@@ -267,7 +280,7 @@ export function agregar(slug: string, ligacoes: Ligacao[], de: string, ate: stri
         a.falados.push(l.falado);
       }
       if (con) a.conexoes++;
-      if (l.conversao) a.conversoes++;
+      if (conversao) a.conversoes++;
       if (l.dmc) a.dmc++;
       agentes.set(l.agente, a);
     }
@@ -278,29 +291,38 @@ export function agregar(slug: string, ligacoes: Ligacao[], de: string, ate: stri
     const li = listas.get(nomeLista) ?? { lista: nomeLista, campanha: l.campanha, origem: origemDaLista(slug, l.lista), ...zero() };
     conta(li);
     listas.set(nomeLista, li);
-    const quem = pessoa(l);
-    const chavePv = quem ?? `Sem pré-vendas: ${l.campanha}`;
-    const linhaPv = pv.get(chavePv) ?? { nome: chavePv, temDono: !!quem, ligacoes: 0, alos: 0, conexoes: 0 };
-    linhaPv.ligacoes++;
-    if (quem) {
-      const dias = (porPessoaDia[quem] ??= {});
-      dias[l.data.slice(0, 10)] = (dias[l.data.slice(0, 10)] ?? 0) + 1;
-      const doDia = ((porPessoaDiaLista[quem] ??= {})[l.data.slice(0, 10)] ??= {});
-      const f = (doDia[nomeLista] ??= { ligacoes: 0, alos: 0, conexoes: 0 });
-      f.ligacoes++;
-      if (alo) f.alos++;
-      if (con) f.conexoes++;
-      const hora = l.data.slice(11, 19);
-      const doQuem = (primeira[quem] ??= {});
-      if (hora && (!doQuem[l.data.slice(0, 10)] || hora < doQuem[l.data.slice(0, 10)])) doQuem[l.data.slice(0, 10)] = hora;
+    const linhaPv = (quem: string | null) => {
+      const chave = quem ?? `Sem pré-vendas: ${l.campanha}`;
+      const r = pv.get(chave) ?? { nome: chave, temDono: !!quem, ligacoes: 0, alos: 0, conexoes: 0 };
+      pv.set(chave, r);
+      return r;
+    };
+    const celula = (quem: string) => (((porPessoaDiaLista[quem] ??= {})[dia] ??= {})[nomeLista] ??= { ligacoes: 0, alos: 0, conexoes: 0 });
+    if (tentativa) {
+      linhaPv(dono).ligacoes++;
+      if (dono) {
+        const doDono = (porPessoaDia[dono] ??= {});
+        doDono[dia] = (doDono[dia] ?? 0) + 1;
+        celula(dono).ligacoes++;
+        const hora = l.data.slice(11, 19);
+        const doQuem = (primeira[dono] ??= {});
+        if (hora && (!doQuem[dia] || hora < doQuem[dia])) doQuem[dia] = hora;
+      }
+      diag.get(categoriaDoDiscador(l))!.ligacoes++;
+      mais(status, l.statusNome);
+      if (l.status === STATUS_FALHA) mais(falhas, (l.sip && MOTIVOS_FALHA[l.sip]) || (l.desligamento ? `Outro (${l.desligamento})` : "Sem motivo informado"));
     }
-    if (alo) linhaPv.alos++;
-    if (con) linhaPv.conexoes++;
-    pv.set(chavePv, linhaPv);
-    diag.get(categoriaDoDiscador(l))!.ligacoes++;
-    mais(status, l.statusNome);
-    if (l.status === STATUS_FALHA) mais(falhas, (l.sip && MOTIVOS_FALHA[l.sip]) || (l.desligamento ? `Outro (${l.desligamento})` : "Sem motivo informado"));
-    if (l.qualificacao) mais(qualif, l.qualificacao);
+    if (alo || con) {
+      const r = linhaPv(atendeu);
+      if (alo) r.alos++;
+      if (con) r.conexoes++;
+      if (atendeu) {
+        const f = celula(atendeu);
+        if (alo) f.alos++;
+        if (con) f.conexoes++;
+      }
+    }
+    if (atendida && l.qualificacao) mais(qualif, l.qualificacao);
     if (con) mais(qualifCon, l.qualificacao ?? "Sem qualificação");
   }
   totais.faladoMedio = totais.alos > 0 ? Math.round(totais.faladoTotal / totais.alos) : 0;
