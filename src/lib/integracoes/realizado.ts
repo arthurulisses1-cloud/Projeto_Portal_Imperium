@@ -453,7 +453,7 @@ export function pessoaDaContagem(
   it: LeadDoRealizado,
   marcos: Partial<Record<Nivel, string>> | undefined,
   hist: [string, string][] | undefined,
-  cfg?: Pick<ConfigCrm, "donosAutomaticos" | "coResponsavelPreVendasNaVenda">,
+  cfg?: Pick<ConfigCrm, "donosAutomaticos" | "coResponsavelPreVendasNaVenda" | "conexoesSoDoTime">,
 ): string | null {
   if (it.canal === "indicacao") return null;
   const d = it.deal;
@@ -471,6 +471,7 @@ export function pessoaDaContagem(
   if (base === "vendas") return preVendasDaVenda(d, marcos, hist, cfg);
   if (ETAPAS_DO_AGENDAMENTO.includes(base)) return responsavelNoAgendamento(d, marcos, hist);
   if (base === "conectados") {
+    if (cfg?.conexoesSoDoTime?.includes(d.deal_id)) return null;
     const t = marcos?.[NIVEL.conectado];
     return assumido((t ? responsavelEm(hist, t) : null) ?? d.sdr_user_id ?? d.responsavel_user_id, t);
   }
