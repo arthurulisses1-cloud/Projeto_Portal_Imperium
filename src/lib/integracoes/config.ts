@@ -57,6 +57,10 @@ export type ConfigCrm = {
   /** Canal → donos que o Pipefácil põe sozinho ao criar o card (ex.: o dono da conta, no WhatsApp sem responsável
    *  próprio). Lead e conexão nascidos com um deles contam para o responsável seguinte (23/11/2026). */
   donosAutomaticos?: Partial<Record<CanalPortal, string[]>>;
+  /** Na venda ganha, o pré-vendas é o co-responsável do lead (Acrópole, 08/12/2026): a venda originada (funil por
+   *  pré-vendas, ranking, Pace e cards de valor) e o pré-vendas da venda no portal (comissão). Sem co-responsável,
+   *  vale a regra de sempre (quem agendou / campo pré-vendas). */
+  coResponsavelPreVendasNaVenda?: boolean;
   /** Conexões marcadas à mão em leads que nunca responderam, antes de o CRM mover para Conectados só com a
    *  resposta do lead: a entrada desses leads numa etapa de conexão antes de `ate` não conta. Etapas acima
    *  (agendada em diante) seguem valendo. */
@@ -149,6 +153,7 @@ export const CRM_POR_NEGOCIO: Record<string, ConfigCrm> = {
     // Tráfego Pago (07/12/2026): o lead da campanha (Typebot/formulário, criado pela API) nasce no nome do Vinicius
     // Campos Lopes desde 30/11; vai para o grupo de WhatsApp e o pré-vendas que responde primeiro assume.
     donosAutomaticos: { eventos: ["cmnnj373a001o37mdey2cjzap"], inbound: ["cmpgx8bdr03563vmso99j5sz8"] },
+    coResponsavelPreVendasNaVenda: true,
     // Social Selling só entra com closer do comercial que fez a call (17/11/2026).
     closersPorCanal: {
       social_selling: [

@@ -261,6 +261,23 @@ export function responsavelNoAgendamento(d: DealCrm, marcos: Partial<Record<Nive
   const t = marcos?.[NIVEL.agendada];
   return (t ? responsavelEm(hist, t) : null) ?? d.sdr_user_id ?? d.responsavel_user_id;
 }
+
+/** Co-responsável que é o pré-vendas da venda ganha (cfg.coResponsavelPreVendasNaVenda), ou null. Igual ao dono não conta. */
+function coResponsavelPreVendas(d: DealCrm, dono: string | null, cfg?: Pick<ConfigCrm, "coResponsavelPreVendasNaVenda">): string | null {
+  const co = cfg?.coResponsavelPreVendasNaVenda && d.status === "won" ? d.co_responsavel_user_id ?? null : null;
+  return co && co !== dono ? co : null;
+}
+
+/** Pré-vendas de uma venda ganha: o co-responsável do lead nos negócios que usam essa regra (Acrópole, 08/12/2026);
+ *  sem co-responsável, quem agendou. */
+export function preVendasDaVenda(
+  d: DealCrm,
+  marcos: Partial<Record<Nivel, string>> | undefined,
+  hist: [string, string][] | undefined,
+  cfg?: Pick<ConfigCrm, "coResponsavelPreVendasNaVenda">,
+): string | null {
+  return coResponsavelPreVendas(d, d.responsavel_user_id, cfg) ?? responsavelNoAgendamento(d, marcos, hist);
+}
 export type PessoaRanking = { pessoa: string | null; leads: { id: string; nome: string; data: string; canal: CanalPortal; origem?: string | null; faturamento?: string | null }[] };
 
 /**
@@ -268,6 +285,7 @@ export type PessoaRanking = { pessoa: string | null; leads: { id: string; nome: 
  * responsável pelo lead no momento em que ele chegou em Reunião Agendada (quem agendou); a realizada e a
  * venda (venda originada) vão para o mesmo pré-vendas. `responsaveis`: por lead, [instante, responsável] de cada evento do histórico.
  * Sem histórico do momento: o campo pré-vendas do lead, senão o responsável atual. Do maior para o menor.
+ * A venda, nos negócios em que o co-responsável é o pré-vendas da venda, vai para ele (preVendasDaVenda).
  */
 export function rankingPreVendas(
   itens: LeadDoRealizado[],
@@ -283,7 +301,7 @@ export function rankingPreVendas(
     const porPessoa = new Map<string | null, PessoaRanking>();
     for (const it of itens) {
       if (it.etapa !== etapa) continue;
-      const pessoa = quemAgendou(it.deal);
+      const pessoa = etapa === "vendas" ? preVendasDaVenda(it.deal, marcos.get(it.deal.deal_id), responsaveis.get(it.deal.deal_id), cfg) : quemAgendou(it.deal);
       const p = porPessoa.get(pessoa) ?? { pessoa, leads: [] };
       p.leads.push({ id: it.deal.deal_id, nome: it.deal.nome || it.deal.empresa || "(sem nome)", data: it.data, canal: it.canal, origem: it.deal.origem ?? null, faturamento: it.deal.faturamento ?? null });
       porPessoa.set(pessoa, p);
@@ -411,7 +429,8 @@ export function vendasGanhas(deals: DealCrm[], eventos: EventoCrm[], cfg: Config
       cliente: d.empresa || d.nome,
       produto: d.produtos && d.produtos.length > 0 ? d.produtos.join(", ") : null,
       closer_user_id: responsavelNoGanho?.get(d.deal_id) ?? d.responsavel_user_id,
-      sdr_user_id: d.sdr_user_id,
+      // Pré-vendas da venda: o co-responsável, nos negócios com essa regra; senão o campo pré-vendas do lead.
+      sdr_user_id: coResponsavelPreVendas(d, responsavelNoGanho?.get(d.deal_id) ?? d.responsavel_user_id, cfg) ?? d.sdr_user_id,
       co_responsavel_user_id: d.co_responsavel_user_id && d.co_responsavel_user_id !== (responsavelNoGanho?.get(d.deal_id) ?? d.responsavel_user_id) ? d.co_responsavel_user_id : null,
     });
   }
@@ -427,13 +446,14 @@ const ETAPAS_DO_AGENDAMENTO = ["reunioes_agendadas", "reunioes_realizadas", "pro
  * vão para quem agendou); leads e MQL, o responsável na criação; conectados, o responsável na conexão.
  * Sem histórico do momento, o pré-vendas do lead, senão o responsável atual. Referidos não têm pré-vendas.
  * Dono automático do canal (cfg.donosAutomaticos): o lead e a conexão vão para o responsável seguinte; se
- * ninguém assumiu o lead, continuam com ele.
+ * ninguém assumiu o lead, continuam com ele. A venda, nos negócios em que o co-responsável é o pré-vendas da
+ * venda (cfg.coResponsavelPreVendasNaVenda), vai para ele.
  */
 export function pessoaDaContagem(
   it: LeadDoRealizado,
   marcos: Partial<Record<Nivel, string>> | undefined,
   hist: [string, string][] | undefined,
-  cfg?: Pick<ConfigCrm, "donosAutomaticos">,
+  cfg?: Pick<ConfigCrm, "donosAutomaticos" | "coResponsavelPreVendasNaVenda">,
 ): string | null {
   if (it.canal === "indicacao") return null;
   const d = it.deal;
@@ -448,6 +468,7 @@ export function pessoaDaContagem(
     return seguinte?.[1] ?? (atual && !automaticos.includes(atual) ? atual : quem);
   };
   const base = etapaBase(it.etapa);
+  if (base === "vendas") return preVendasDaVenda(d, marcos, hist, cfg);
   if (ETAPAS_DO_AGENDAMENTO.includes(base)) return responsavelNoAgendamento(d, marcos, hist);
   if (base === "conectados") {
     const t = marcos?.[NIVEL.conectado];
@@ -498,7 +519,7 @@ export function montarFollow(
   const vendas: Record<string, LeadValor[]> = {};
   for (const v of vendasDoPeriodo) {
     if (etapaBase(v.etapa) !== "vendas" || v.etapa.includes(":") || !comFunil(v.canal)) continue;
-    (vendas[v.data.slice(0, 7)] ??= []).push({ canal: v.canal, nome: nome(v.deal), valor: Number(v.deal.valor ?? 0), temperatura: v.deal.temperatura ?? null, pessoa: quem(v.deal), data: v.data });
+    (vendas[v.data.slice(0, 7)] ??= []).push({ canal: v.canal, nome: nome(v.deal), valor: Number(v.deal.valor ?? 0), temperatura: v.deal.temperatura ?? null, pessoa: preVendasDaVenda(v.deal, marcos.get(v.deal.deal_id), responsaveis.get(v.deal.deal_id), cfg), data: v.data });
   }
   return { abertos: abertos.sort((a, b) => b.valor - a.valor), vendas };
 }
