@@ -820,3 +820,37 @@ describe("tipoDeContrato", () => {
     expect(tipoDeContrato({ qualquer: "Mensal" }, "qualquer")).toBe("Mensal");
   });
 });
+
+describe("pré-vendas da venda = co-responsável (Acrópole)", () => {
+  // Bamex: agendada em setembro por quem saiu do CRM (sem histórico), ganha por Bruno com Jorge de co-responsável.
+  const bamex = deal({ deal_id: "bx", canal: "trafego", status: "won", stage_id: ST.ganhoVendas, valor: 23200, responsavel_user_id: "bruno", co_responsavel_user_id: "jorge", fechado_em: "2026-11-30T21:54:29Z" });
+  const eventos = [ev("bx", ST.ganhoVendas, "2026-11-30T21:54:29Z")];
+
+  it("a venda leva o co-responsável como pré-vendas (vendas do portal, ranking, funil por pré-vendas e cards)", async () => {
+    const { creditarPessoas, montarFollow } = await import("./realizado");
+    expect(vendasGanhas([bamex], eventos, cfg)[0].sdr_user_id).toBe("jorge");
+    const itens = leadsDoRealizado([bamex], eventos, cfg, "2026-11-01", "2026-12-01");
+    expect(rankingPreVendas(itens, eventos, cfg, new Map()).vendas.map((p) => p.pessoa)).toEqual(["jorge"]);
+    const pv = creditarPessoas(itens, eventos, cfg, new Map()).map((x) => x.etapa);
+    expect(pv.filter((e) => e.endsWith(":vendas"))).toEqual(["pv:jorge:vendas"]);
+    expect(pv).toContain("pv:bruno:reunioes_realizadas"); // as etapas de antes da venda seguem com quem agendou
+    expect(montarFollow([bamex], eventos, cfg, new Map(), itens).vendas["2026-11"][0].pessoa).toBe("jorge");
+  });
+
+  it("sem co-responsável (ou com ele igual ao dono), segue quem agendou / o campo pré-vendas", () => {
+    const sozinho = { ...bamex, co_responsavel_user_id: null, sdr_user_id: "marcus" };
+    expect(vendasGanhas([sozinho], eventos, cfg)[0].sdr_user_id).toBe("marcus");
+    const mesmo = { ...bamex, co_responsavel_user_id: "bruno", sdr_user_id: null };
+    expect(vendasGanhas([mesmo], eventos, cfg)[0].sdr_user_id).toBeNull();
+    const itens = leadsDoRealizado([mesmo], eventos, cfg, "2026-11-01", "2026-12-01");
+    expect(rankingPreVendas(itens, eventos, cfg, new Map()).vendas.map((p) => p.pessoa)).toEqual(["bruno"]);
+  });
+
+  it("agendadas e realizadas continuam com quem agendou; negócio sem a regra não muda (Galáticos: co-responsável é dupla)", () => {
+    const itens = leadsDoRealizado([bamex], eventos, cfg, "2026-11-01", "2026-12-01");
+    expect(rankingPreVendas(itens, eventos, cfg, new Map()).reunioes_realizadas.map((p) => p.pessoa)).toEqual(["bruno"]);
+    const semRegra = { ...cfg, coResponsavelPreVendasNaVenda: false };
+    expect(vendasGanhas([bamex], eventos, semRegra)[0].sdr_user_id).toBeNull();
+    expect(CRM_POR_NEGOCIO.matchsales.coResponsavelPreVendasNaVenda).toBeUndefined();
+  });
+});
