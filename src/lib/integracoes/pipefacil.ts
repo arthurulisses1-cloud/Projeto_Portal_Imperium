@@ -80,15 +80,15 @@ export class Pipefacil {
 
   /**
    * Histórico de movimentação da conta, do mais novo para o mais antigo, até `desde`
-   * (exclusivo). Só criação, troca de etapa e ganho.
+   * (exclusivo). Criação, troca de etapa e ganho; com `trocasDeDono`, também as trocas de responsável (OWNER_CHANGED).
    */
-  async atividadesDesde(desde: string): Promise<AtividadePipefacil[]> {
+  async atividadesDesde(desde: string, trocasDeDono = false): Promise<AtividadePipefacil[]> {
     const limite = Date.parse(desde);
     const out: AtividadePipefacil[] = [];
     let cursor: string | undefined;
     for (let i = 0; i < 500; i++) {
       const r = await this.get<Pagina<AtividadePipefacil>>("/deals/activities", {
-        type: ["STAGE_CHANGED", "DEAL_CREATED", "DEAL_WON"],
+        type: ["STAGE_CHANGED", "DEAL_CREATED", "DEAL_WON", ...(trocasDeDono ? ["OWNER_CHANGED"] : [])],
         limit: "200",
         cursor,
       });

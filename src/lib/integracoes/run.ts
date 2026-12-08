@@ -289,7 +289,10 @@ async function syncCrm(supabase: SupabaseClient, slug: string, negocioId: string
   // auditoria). Relê os 2 dias antes do último evento guardado, o que cobre falhas de execuções anteriores.
   const doisDiasAntes = ultimo ? new Date(Date.parse(ultimo) - 2 * 86400000).toISOString() : null;
   const desde = opts.historicoCompleto ? "2020-01-01T00:00:00Z" : cfg.funilUnico && doisDiasAntes && Date.parse(doisDiasAntes) > Date.parse(janela) ? doisDiasAntes : janela;
-  const atividades = await api.atividadesDesde(desde);
+  // Com a janela de distribuição, lê também as trocas de responsável: elas entram só no histórico de responsáveis,
+  // nunca como evento de etapa (não mudam marcos, venda nem dono da venda).
+  const todasAtividades = await api.atividadesDesde(desde, !!cfg.janelaDistribuicaoMin);
+  const atividades = todasAtividades.filter((a) => a.type !== "OWNER_CHANGED");
   marcar("historico");
   const idsDeals = new Set(deals.map((d) => d.id));
   const novosEventos = atividades
@@ -333,12 +336,13 @@ async function syncCrm(supabase: SupabaseClient, slug: string, negocioId: string
   const inicio = mesAnterior < INICIO_REALIZADO ? INICIO_REALIZADO : mesAnterior;
   const fimExcl = inicioDoMes(hoje, 1);
   // Negócio com funil próprio (Energy): as etapas do funil do CRM, sem divisão por canal.
-  // Responsável de cada lead em cada evento do histórico relido (ranking, auditoria).
+  // Responsável de cada lead em cada evento do histórico relido (ranking, auditoria), inclusive nas trocas de dono quando lidas.
   const responsaveis = new Map<string, [string, string][]>();
-  for (const a of [...atividades].sort((x, y) => Date.parse(x.occurredAt) - Date.parse(y.occurredAt))) {
-    if (!a.metadata?.responsibleUserId) continue;
+  for (const a of [...todasAtividades].sort((x, y) => Date.parse(x.occurredAt) - Date.parse(y.occurredAt))) {
+    const quem = a.type === "OWNER_CHANGED" && typeof a.changes?.to === "string" ? a.changes.to : a.metadata?.responsibleUserId;
+    if (!quem) continue;
     const h = responsaveis.get(a.dealId) ?? [];
-    h.push([a.occurredAt, a.metadata.responsibleUserId]);
+    h.push([a.occurredAt, quem]);
     responsaveis.set(a.dealId, h);
   }
   // Negócio com funil próprio (Energy): guarda os perdidos com o motivo, que só a API informa (crm_deals não tem a
