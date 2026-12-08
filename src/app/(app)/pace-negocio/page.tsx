@@ -159,6 +159,8 @@ function CartaoPace({ n, ano, mes, aberto }: { n: PaceNegocio; ano: number; mes:
   const st = STATUS[p.status];
   const pctMeta = p.meta > 0 ? Math.round((p.recebido / p.meta) * 100) : null;
   const pctEsperado = p.meta > 0 ? Math.round((p.esperadoAteHoje / p.meta) * 100) : null;
+  // Lista "Por pessoa": só o time comercial. Quem tem cargo "Outro" no negócio (ex.: analista) não vende nem agenda (08/12/2026).
+  const lista = n.pessoas.filter((x) => x.cargo !== "outro");
 
   return (
     <section className="rounded-lg border bg-imperium-surface p-4" style={{ borderColor: `rgb(${cor} / 0.55)` }}>
@@ -213,13 +215,13 @@ function CartaoPace({ n, ano, mes, aberto }: { n: PaceNegocio; ano: number; mes:
         <p className="mt-1 text-[10px] text-stone-500">Linha cheia: recebido acumulado · tracejada: ritmo da meta</p>
       </div>
 
-      {n.pessoas.length > 0 && (
+      {lista.length > 0 && (
         <details className="mt-3" open={aberto}>
           <summary className="cursor-pointer select-none text-[10px] uppercase tracking-widest text-stone-500 hover:text-stone-300">
             Por pessoa
           </summary>
           <ul className="mt-2 divide-y divide-imperium-line text-sm">
-            {n.pessoas.map((x) => (
+            {lista.map((x) => (
               <li key={x.id} className="flex items-center gap-3 py-1.5">
                 <span className="min-w-0 flex-1 truncate text-stone-200">{x.nome}</span>
                 <span className="w-24 shrink-0 text-xs text-stone-500">{rotuloCargo(x.cargo, x.role)}</span>
