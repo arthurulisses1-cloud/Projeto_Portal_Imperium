@@ -1,6 +1,8 @@
 name: Sincronizar planilha
 
 # Reserva manual das sincronizações (botão "Run workflow" no GitHub).
+# O endereço do portal vem da variável do repositório PORTAL_URL (Settings > Variables);
+# sem ela, usa o endereço antigo da Vercel.
 # O realizado das integrações (3C Plus + Pipefácil) agora é agendado de 30 em
 # 30 min (8h-20h de Brasília) no próprio Supabase, via pg_cron (migrations
 # 0111/0112): o cron do GitHub atrasava ou pulava horários e acabava rodando
@@ -12,17 +14,19 @@ on:
 jobs:
   sync:
     runs-on: ubuntu-latest
+    env:
+      PORTAL_URL: ${{ vars.PORTAL_URL || 'https://projeto-portal-imperium-chi.vercel.app' }}
     steps:
       - name: Chamar /api/sync
         run: |
-          curl -sf --retry 2 "https://projeto-portal-imperium-chi.vercel.app/api/sync?secret=${{ secrets.CRON_SECRET }}"
+          curl -sf --retry 2 "$PORTAL_URL/api/sync?secret=${{ secrets.CRON_SECRET }}"
       # Realizado do Dashboard do Negócio (3C Plus + Pipefácil). Roda mesmo se a planilha falhar.
       - name: Chamar /api/sync-integracoes
         if: always()
         run: |
-          curl -s --retry 2 -o /dev/null -w "%{http_code}\n" "https://projeto-portal-imperium-chi.vercel.app/api/sync-integracoes?secret=${{ secrets.CRON_SECRET }}"
+          curl -s --retry 2 -o /dev/null -w "%{http_code}\n" "$PORTAL_URL/api/sync-integracoes?secret=${{ secrets.CRON_SECRET }}"
       # Energy (Pipefácil da Sunne) numa chamada própria: a conta é grande e precisa do tempo da função só para ela.
       - name: Chamar /api/sync-integracoes (Energy)
         if: always()
         run: |
-          curl -s --retry 2 -o /dev/null -w "%{http_code}\n" "https://projeto-portal-imperium-chi.vercel.app/api/sync-integracoes?negocio=vorp-energy&secret=${{ secrets.CRON_SECRET }}"
+          curl -s --retry 2 -o /dev/null -w "%{http_code}\n" "$PORTAL_URL/api/sync-integracoes?negocio=vorp-energy&secret=${{ secrets.CRON_SECRET }}"

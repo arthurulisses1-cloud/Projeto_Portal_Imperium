@@ -17,3 +17,6 @@ const nextConfig = {
 };
 
 export default nextConfig;
+
+// Bindings da Cloudflare (R2, D1) disponíveis também no `next dev`. Ver https://opennext.js.org/cloudflare
+import("@opennextjs/cloudflare").then((m) => m.initOpenNextCloudflareForDev());

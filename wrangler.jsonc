@@ -1,0 +1,53 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "portal-imperium",
+	// worker.ts envolve o app gerado pelo OpenNext e acrescenta os Cron Triggers.
+	"main": "worker.ts",
+	"compatibility_date": "2026-12-01",
+	"compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+	"assets": {
+		"directory": ".open-next/assets",
+		"binding": "ASSETS"
+	},
+	"services": [
+		{
+			// Autorreferência: usada pela fila de revalidação do OpenNext e pelo cron para chamar as sincronizações.
+			"binding": "WORKER_SELF_REFERENCE",
+			"service": "portal-imperium"
+		}
+	],
+	"r2_buckets": [
+		{
+			// Dados do unstable_cache (Sunne, Api4com, Pipefácil). Ver open-next.config.ts.
+			"binding": "NEXT_INC_CACHE_R2_BUCKET",
+			"bucket_name": "portal-imperium-opennext-cache"
+		}
+	],
+	"d1_databases": [
+		{
+			// Quando cada tag/caminho foi invalidado (revalidateTag/revalidatePath). A tabela é criada no deploy.
+			"binding": "NEXT_TAG_CACHE_D1",
+			"database_name": "portal-imperium-tag-cache"
+		}
+	],
+	"vars": {
+		// Liga os Cron Triggers. Fica "0" até a troca da Vercel, para não sincronizar em dobro com o pg_cron.
+		"SYNC_AGENDADO": "0",
+		"PIPEFACIL_API_URL": "https://pipefacil-server.matchsales.com.br"
+	},
+	// Secrets (wrangler secret put): SUPABASE_SERVICE_ROLE_KEY, CRON_SECRET, ANTHROPIC_API_KEY,
+	// SUNNE_SYS_API_TOKEN, TCP_API_TOKEN_MATCH, PIPEFACIL_API_TOKEN_MATCH, API4COM_API_TOKEN_SUNNE,
+	// PIPEFACIL_API_TOKEN_SUNNE. As NEXT_PUBLIC_* entram no build: são variáveis do build no painel da Cloudflare.
+	// Não faça deploy a partir do computador: o OpenNext embute no Worker o que estiver no .env.local.
+	"triggers": {
+		// UTC. Ver src/lib/agendamento-sync.ts.
+		"crons": ["*/15 11-23 * * *", "0 6 * * *"]
+	},
+	"limits": {
+		// Sincronizações e o Dashboard do Negócio fazem contas grandes (na Vercel: maxDuration 300). Exige o plano Workers Paid.
+		"cpu_ms": 300000
+	},
+	"observability": {
+		"enabled": true
+	}
+}

@@ -2,7 +2,7 @@
 
 ## Projeto
 
-Portal executivo em Next.js 14 (App Router), React, TypeScript e Tailwind CSS, com autenticação e dados no Supabase. Use npm e preserve o `package-lock.json`.
+Portal executivo em Next.js 15 (App Router), React 19, TypeScript e Tailwind CSS, com autenticação e dados no Supabase, hospedado num Worker da Cloudflare via OpenNext. Use npm e preserve o `package-lock.json`.
 
 ## Estrutura
 
@@ -10,7 +10,8 @@ Portal executivo em Next.js 14 (App Router), React, TypeScript e Tailwind CSS, c
 - `src/components/`: componentes compartilhados; `src/lib/`: regras de negócio e integrações. O alias `@/` aponta para `src/`.
 - `src/middleware.ts`: renovação de sessão e redirecionamento de autenticação.
 - `supabase/migrations/`: histórico numerado de mudanças no banco. Acrescente novas migrations em sequência; não reescreva migrations já aplicadas.
-- `public/`: arquivos estáticos. `.github/workflows/sync-planilha.yml` agenda a sincronização.
+- `public/`: arquivos estáticos. `.github/workflows/sync-planilha.yml` é a reserva manual da sincronização.
+- `wrangler.jsonc`, `open-next.config.ts` e `worker.ts`: Worker da Cloudflare, cache e Cron Triggers (agendamento em `src/lib/agendamento-sync.ts`). Deploy e troca da Vercel em `docs/deploy-cloudflare.md`; não faça deploy a partir da máquina local.
 
 ## Desenvolvimento e verificação
 
