@@ -8,6 +8,27 @@ Arquivos envolvidos:
 - `worker.ts`: entrada do Worker; repassa as requisições ao app e trata os Cron Triggers.
 - `src/lib/agendamento-sync.ts`: o que cada horário do cron sincroniza.
 
+## Agendamentos: antes e depois
+
+| O quê | Antes (Vercel) | Depois (Cloudflare) |
+|---|---|---|
+| Integrações (3C Plus + Pipefácil), a cada 15 min, 11h-23h45 UTC | pg_cron `sync-integracoes` (0129) | Cron Trigger do Worker |
+| Energy, a cada 15 min, 11h-23h45 UTC | pg_cron `sync-integracoes-energy` (0129) | Cron Trigger do Worker |
+| Planilha, 6h UTC | cron do `vercel.json` | Cron Trigger do Worker |
+| Planilha, a cada 30 min | agendador externo, fora do repositório (ver 0112) | **continua externo: trocar o endereço na troca** |
+
+Para achar o agendador externo da planilha, se ele estiver no próprio Supabase (SQL Editor, só leitura):
+`select jobname, schedule, command from cron.job;`. Se não aparecer lá, ele está em outro serviço
+(n8n, cron-job.org, Apps Script etc.) e o endereço precisa ser trocado nele.
+
+## Diferenças de ambiente a acompanhar na validação
+
+- **Memória**: um Worker tem 128 MB; a função da Vercel tinha de 1 a 2 GB. As cargas grandes (Energy, histórico
+  completo do CRM) e uploads perto de 50 MB são os pontos a observar nos logs do Worker (Observability).
+- **Localização**: `placement: smart` faz o Worker rodar perto do Supabase. Nas primeiras horas ele ainda está
+  aprendendo e as telas podem ficar mais lentas.
+- **Chamadas por requisição**: limitadas a 50 mil (`limits.subrequests`).
+
 ## Comandos
 
 - `npm run dev`: desenvolvimento normal (`next dev`).
@@ -45,5 +66,6 @@ fica desligado (`SYNC_AGENDADO=0`), para não sincronizar em dobro.
    Redirect URLs. Sem isso, o link de "esqueci minha senha" volta para a Vercel.
 4. Ligar o cron: `SYNC_AGENDADO` = `1` em `wrangler.jsonc` (deploy) ou nas variáveis do Worker.
 5. Logo em seguida, aplicar a migration `0131_sync_pela_cloudflare.sql`, que desagenda o pg_cron.
-6. GitHub: variável do repositório `PORTAL_URL` com o novo endereço (usada pelo workflow manual de sincronização).
-7. Desligar o projeto na Vercel e apagar `vercel.json`.
+6. Trocar o endereço no agendador externo da planilha (tabela acima).
+7. GitHub: variável do repositório `PORTAL_URL` com o novo endereço (usada pelo workflow manual de sincronização).
+8. Desligar o projeto na Vercel e apagar `vercel.json`.

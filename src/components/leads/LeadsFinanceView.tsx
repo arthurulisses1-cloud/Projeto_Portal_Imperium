@@ -1,7 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useState, useTransition } from "react";
-import { useFormStatus } from "react-dom";
+import { startTransition, useActionState, useEffect, useState, useTransition, type FormEvent } from "react";
 import {
   aprovarVendaFinance,
   moverEtapaFinance,
@@ -48,8 +47,7 @@ const moeda = (v: number | null) => (v === null ? "—" : v.toLocaleString("pt-B
 const num = (v: number | null | undefined) => (v === null || v === undefined ? "" : String(v).replace(".", ","));
 const dataBR = (iso: string) => iso.slice(8, 10) + "/" + iso.slice(5, 7);
 
-function Enviar({ children }: { children: string }) {
-  const { pending } = useFormStatus();
+function Enviar({ children, pending }: { children: string; pending: boolean }) {
   return (
     <button type="submit" disabled={pending} className="rounded border border-gold/50 bg-gold/10 px-4 py-2 text-sm text-gold-bright hover:bg-gold/20 disabled:opacity-50">
       {pending ? "Salvando…" : children}
@@ -73,13 +71,23 @@ function Modal({ titulo, onFechar, children }: { titulo: string; onFechar: () =>
   );
 }
 
-/** Roda a ação do formulário e fecha o modal quando dá certo; erro aparece no próprio formulário. */
+/**
+ * Roda a ação do formulário e fecha o modal quando dá certo; erro aparece no próprio formulário.
+ * Envia pelo onSubmit (e não por <form action>) para o React 19 não limpar os campos quando a ação
+ * devolve erro: quem digitou corrige e reenvia sem perder o que preencheu.
+ */
 function useAcao(acao: (p: EstadoForm, f: FormData) => Promise<EstadoForm>, onOk: () => void) {
-  const [estado, executar] = useActionState(acao, {} as EstadoForm);
+  const [estado, executar, pendente] = useActionState(acao, {} as EstadoForm);
   useEffect(() => {
     if (estado.ok) onOk();
   }, [estado, onOk]);
-  return [estado, executar] as const;
+  function enviar(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (pendente) return;
+    const dados = new FormData(e.currentTarget, (e.nativeEvent as SubmitEvent).submitter);
+    startTransition(() => executar(dados));
+  }
+  return [estado, enviar, pendente] as const;
 }
 
 /** % da comissão (fixo em 6%), margem e deságio calculados — somente leitura. */
@@ -104,12 +112,12 @@ function CamposMargem({ desembolso, comissao }: { desembolso: string; comissao: 
 }
 
 function SubirForm({ lead, onOk }: { lead: LeadFinance; onOk: () => void }) {
-  const [estado, executar] = useAcao(subirLeadFinance, onOk);
+  const [estado, enviar, pendente] = useAcao(subirLeadFinance, onOk);
   const [mudou, setMudou] = useState(lead.sub_mesmo_fundo === false);
   const [desembolso, setDesembolso] = useState(num(lead.sub_valor_proposta));
   const [comissao, setComissao] = useState(num(lead.sub_comissao_prevista));
   return (
-    <form action={executar} className="grid gap-3">
+    <form onSubmit={enviar} className="grid gap-3">
       <input type="hidden" name="lead_id" value={lead.id} />
       <p className="text-xs text-stone-400">
         {lead.lead_nome} · fundo da entrevista: <span className="text-stone-200">{lead.fundo_destino ?? "não informado"}</span>
@@ -155,18 +163,18 @@ function SubirForm({ lead, onOk }: { lead: LeadFinance; onOk: () => void }) {
       </label>
       {estado.erro && <p className="rounded border border-wine/60 px-3 py-2 text-sm text-wine-bright">{estado.erro}</p>}
       <div>
-        <Enviar>{lead.sub_valor_proposta === null ? "Marcar como subido" : "Salvar alterações"}</Enviar>
+        <Enviar pending={pendente}>{lead.sub_valor_proposta === null ? "Marcar como subido" : "Salvar alterações"}</Enviar>
       </div>
     </form>
   );
 }
 
 function VendaForm({ lead, hoje, onOk }: { lead: LeadFinance; hoje: string; onOk: () => void }) {
-  const [estado, executar] = useAcao(pedirVendaFinance, onOk);
+  const [estado, enviar, pendente] = useAcao(pedirVendaFinance, onOk);
   const [cliente, setCliente] = useState(num(lead.venda_valor_cliente ?? lead.sub_valor_proposta));
   const [recebido, setRecebido] = useState(num(lead.venda_valor_recebido ?? lead.sub_comissao_prevista));
   return (
-    <form action={executar} className="grid gap-3">
+    <form onSubmit={enviar} className="grid gap-3">
       <input type="hidden" name="lead_id" value={lead.id} />
       <p className="text-xs text-stone-400">
         {lead.lead_nome} · precatório {moeda(lead.sub_valor_precatorio)} · proposta {moeda(lead.sub_valor_proposta)}
@@ -191,18 +199,18 @@ function VendaForm({ lead, hoje, onOk }: { lead: LeadFinance; hoje: string; onOk
       <p className="text-[11px] text-stone-500">A venda só conta (Recebido, metas e comissão) depois que o Head ou o Diretor aprovarem.</p>
       {estado.erro && <p className="rounded border border-wine/60 px-3 py-2 text-sm text-wine-bright">{estado.erro}</p>}
       <div>
-        <Enviar>Enviar para aprovação</Enviar>
+        <Enviar pending={pendente}>Enviar para aprovação</Enviar>
       </div>
     </form>
   );
 }
 
 function PerdaForm({ lead, motivos, onOk }: { lead: LeadFinance; motivos: MotivoFinance[]; onOk: () => void }) {
-  const [estado, executar] = useAcao(perderLeadFinance, onOk);
+  const [estado, enviar, pendente] = useAcao(perderLeadFinance, onOk);
   const etapa = lead.status_followup === "validacao_entrevista" ? "validacao_entrevista" : "subido";
   const lista = motivos.filter((m) => !m.etapa || m.etapa === etapa);
   return (
-    <form action={executar} className="grid gap-3">
+    <form onSubmit={enviar} className="grid gap-3">
       <input type="hidden" name="lead_id" value={lead.id} />
       <label className="text-xs text-stone-400">
         Motivo da perda
@@ -223,7 +231,7 @@ function PerdaForm({ lead, motivos, onOk }: { lead: LeadFinance; motivos: Motivo
       </label>
       {estado.erro && <p className="rounded border border-wine/60 px-3 py-2 text-sm text-wine-bright">{estado.erro}</p>}
       <div>
-        <Enviar>Marcar como perdido</Enviar>
+        <Enviar pending={pendente}>Marcar como perdido</Enviar>
       </div>
     </form>
   );

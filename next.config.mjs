@@ -13,6 +13,12 @@ const nextConfig = {
     serverActions: {
       bodySizeLimit: "50mb",
     },
+    // Next 15 passou a buscar de novo toda tela dinâmica a cada navegação (staleTimes.dynamic = 0).
+    // Mantém os 30 s do Next 14: voltar a uma tela vista há pouco reaproveita a versão já carregada.
+    // Server Actions com revalidatePath continuam invalidando na hora.
+    staleTimes: {
+      dynamic: 30,
+    },
   },
 };
 

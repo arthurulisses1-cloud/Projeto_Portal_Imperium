@@ -45,7 +45,15 @@
 	},
 	"limits": {
 		// Sincronizações e o Dashboard do Negócio fazem contas grandes (na Vercel: maxDuration 300). Exige o plano Workers Paid.
-		"cpu_ms": 300000
+		"cpu_ms": 300000,
+		// Chamadas externas (Supabase, Pipefácil, 3C Plus, Sunne) por requisição. A Vercel não tinha esse limite;
+		// o padrão da Cloudflare (10 mil) pode não bastar para a carga completa do histórico.
+		"subrequests": 50000
+	},
+	// Roda o Worker perto do Supabase, como a função da Vercel rodava numa região fixa. Sem isso, ele roda perto
+	// de quem acessa (Brasil) e cada consulta ao banco atravessa o continente: as telas fazem dezenas delas.
+	"placement": {
+		"mode": "smart"
 	},
 	"observability": {
 		"enabled": true

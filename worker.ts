@@ -15,7 +15,7 @@ type Env = {
   SYNC_AGENDADO?: string;
   WORKER_SELF_REFERENCE: { fetch(input: Request): Promise<Response> };
 };
-type ScheduledController = { cron: string; scheduledTime: number };
+type ScheduledController = { cron: string };
 type ExecutionContext = { waitUntil(promise: Promise<unknown>): void };
 
 async function chamar(env: Env, rota: string, segredo: string) {
@@ -44,7 +44,7 @@ export default {
       console.warn(`[cron] ${controller.cron}: CRON_SECRET ausente, nada a fazer`);
       return;
     }
-    const rotas = rotasDoDisparo(controller.cron, new Date(controller.scheduledTime));
+    const rotas = rotasDoDisparo(controller.cron);
     ctx.waitUntil(Promise.allSettled(rotas.map((rota) => chamar(env, rota, env.CRON_SECRET!))));
   },
 };
