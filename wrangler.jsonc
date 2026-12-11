@@ -27,7 +27,8 @@
 		{
 			// Quando cada tag/caminho foi invalidado (revalidateTag/revalidatePath). A tabela é criada no deploy.
 			"binding": "NEXT_TAG_CACHE_D1",
-			"database_name": "portal-imperium-tag-cache"
+			"database_name": "portal-imperium-tag-cache",
+			"database_id": "45ab05fb-a494-4c29-bf13-0735edb479ea"
 		}
 	],
 	"vars": {
