@@ -32,8 +32,8 @@
 		}
 	],
 	"vars": {
-		// Liga os Cron Triggers. Fica "0" até a troca da Vercel, para não sincronizar em dobro com o pg_cron.
-		"SYNC_AGENDADO": "0",
+		// Liga os Cron Triggers ("1"). Ligado em 2026-12-11, quando a Vercel saiu do ar; o pg_cron antigo sai com a 0131.
+		"SYNC_AGENDADO": "1",
 		"PIPEFACIL_API_URL": "https://pipefacil-server.matchsales.com.br"
 	},
 	// Secrets (wrangler secret put): SUPABASE_SERVICE_ROLE_KEY, CRON_SECRET, ANTHROPIC_API_KEY,
