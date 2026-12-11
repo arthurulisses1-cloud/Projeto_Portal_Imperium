@@ -383,7 +383,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                 SENATUS
               </p>
               <p className="truncate text-[9px] uppercase tracking-widest text-stone-500">
-                Matri Bank · Imperium
+                Imperium
               </p>
             </div>
           </div>

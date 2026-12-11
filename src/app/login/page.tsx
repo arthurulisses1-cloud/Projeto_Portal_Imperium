@@ -78,7 +78,7 @@ export default function LoginPage() {
           SENATUS
         </h1>
         <p className="mb-3 text-center text-[11px] uppercase tracking-[0.2em] text-stone-500">
-          Matri Bank · Imperium
+          Imperium
         </p>
         <Laurel className="mx-auto mb-6 h-3 w-24 text-gold/40" />
 
