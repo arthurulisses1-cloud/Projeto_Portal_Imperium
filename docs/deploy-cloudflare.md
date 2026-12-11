@@ -14,12 +14,11 @@ Arquivos envolvidos:
 |---|---|---|
 | Integrações (3C Plus + Pipefácil), a cada 15 min, 11h-23h45 UTC | pg_cron `sync-integracoes` (0129) | Cron Trigger do Worker |
 | Energy, a cada 15 min, 11h-23h45 UTC | pg_cron `sync-integracoes-energy` (0129) | Cron Trigger do Worker |
-| Planilha, 6h UTC | cron do `vercel.json` | Cron Trigger do Worker |
-| Planilha, a cada 30 min | agendador externo, fora do repositório (ver 0112) | **continua externo: trocar o endereço na troca** |
+| Planilha, a cada 30 min, o dia todo (inclui o das 6h UTC do `vercel.json`) | agendador externo, fora do repositório, que parou com a Vercel (ver 0112) | Cron Trigger do Worker |
 
-Para achar o agendador externo da planilha, se ele estiver no próprio Supabase (SQL Editor, só leitura):
-`select jobname, schedule, command from cron.job;`. Se não aparecer lá, ele está em outro serviço
-(n8n, cron-job.org, Apps Script etc.) e o endereço precisa ser trocado nele.
+O agendador externo da planilha não está no Supabase (pg_cron), no n8n nem no GitHub (verificado em 2026-12-11);
+provavelmente um cron-job.org ou um Apps Script da própria planilha. Ele chamava o endereço da Vercel e parou junto.
+Se for encontrado, **desligue-o** em vez de trocar o endereço: o Worker já faz esse papel e os dois juntos rodam a planilha em dobro.
 
 ## Diferenças de ambiente a acompanhar na validação
 
@@ -64,6 +63,6 @@ fica desligado (`SYNC_AGENDADO=0`), para não sincronizar em dobro.
    Redirect URLs. Sem isso, o link de "esqueci minha senha" volta para a Vercel.
 4. Ligar o cron: `SYNC_AGENDADO` = `1` em `wrangler.jsonc` (deploy) ou nas variáveis do Worker.
 5. Logo em seguida, aplicar a migration `0131_sync_pela_cloudflare.sql`, que desagenda o pg_cron.
-6. Trocar o endereço no agendador externo da planilha (tabela acima).
+6. Se o agendador externo da planilha aparecer, desligá-lo (tabela acima).
 7. GitHub: variável do repositório `PORTAL_URL` com o novo endereço (usada pelo workflow manual de sincronização).
 8. Desligar o projeto na Vercel e apagar `vercel.json`.

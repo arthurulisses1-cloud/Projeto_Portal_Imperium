@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   CRON_INTEGRACOES,
-  CRON_PLANILHA_DIARIA,
+  CRON_PLANILHA,
   ROTA_ENERGY,
   ROTA_INTEGRACOES,
   ROTA_PLANILHA,
@@ -13,15 +13,12 @@ describe("rotasDoDisparo", () => {
     expect(rotasDoDisparo(CRON_INTEGRACOES)).toEqual([ROTA_INTEGRACOES, ROTA_ENERGY]);
   });
 
-  it("não chama a planilha de 15 em 15 min: ela tem agendador próprio (ver 0112)", () => {
+  it("a planilha roda no próprio disparo de 30 em 30 min, nunca junto com as integrações", () => {
+    expect(rotasDoDisparo(CRON_PLANILHA)).toEqual([ROTA_PLANILHA]);
     expect(rotasDoDisparo(CRON_INTEGRACOES)).not.toContain(ROTA_PLANILHA);
   });
 
-  it("o disparo diário chama só a planilha, como o cron do vercel.json", () => {
-    expect(rotasDoDisparo(CRON_PLANILHA_DIARIA)).toEqual([ROTA_PLANILHA]);
-  });
-
   it("cron desconhecido não chama nada", () => {
-    expect(rotasDoDisparo("0 0 * * *")).toEqual([]);
+    expect(rotasDoDisparo("0 6 * * *")).toEqual([]);
   });
 });

@@ -42,7 +42,7 @@
 	// Não faça deploy a partir do computador: o OpenNext embute no Worker o que estiver no .env.local.
 	"triggers": {
 		// UTC. Ver src/lib/agendamento-sync.ts.
-		"crons": ["*/15 11-23 * * *", "0 6 * * *"]
+		"crons": ["*/15 11-23 * * *", "*/30 * * * *"]
 	},
 	"limits": {
 		// Sincronizações e o Dashboard do Negócio fazem contas grandes (na Vercel: maxDuration 300). Exige o plano Workers Paid.
