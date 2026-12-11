@@ -30,7 +30,7 @@ const garamond = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "SENATUS — Matri Bank",
+  title: "SENATUS",
   description: "Sistema interno de rotina, indicadores e carreira",
 };
 
