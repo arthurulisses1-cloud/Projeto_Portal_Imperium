@@ -36,8 +36,8 @@
 		"SYNC_AGENDADO": "1",
 		"PIPEFACIL_API_URL": "https://pipefacil-server.matchsales.com.br"
 	},
-	// Secrets (wrangler secret put): SUPABASE_SERVICE_ROLE_KEY, CRON_SECRET, ANTHROPIC_API_KEY,
-	// SUNNE_SYS_API_TOKEN, TCP_API_TOKEN_MATCH, PIPEFACIL_API_TOKEN_MATCH, API4COM_API_TOKEN_SUNNE,
+	// Secrets (wrangler secret put): SUPABASE_SERVICE_ROLE_KEY, CRON_SECRET, ANTHROPIC_API_KEY, PII_PEPPER,
+	// SUNNE_SYS_API_TOKEN, TCP_API_TOKEN, PIPEFACIL_API_TOKEN, TCP_API_TOKEN_MATCH, PIPEFACIL_API_TOKEN_MATCH, API4COM_API_TOKEN_SUNNE,
 	// PIPEFACIL_API_TOKEN_SUNNE. As NEXT_PUBLIC_* entram no build: são variáveis do build no painel da Cloudflare.
 	// Não faça deploy a partir do computador: o OpenNext embute no Worker o que estiver no .env.local.
 	"triggers": {

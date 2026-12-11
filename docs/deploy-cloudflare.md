@@ -49,7 +49,8 @@ Para testar o cron localmente: `npx wrangler dev --test-scheduled` e abrir
 3. Recursos dos bindings, já criados na conta da Vorp em 2026-12-11: bucket R2 `portal-imperium-opennext-cache`
    e banco D1 `portal-imperium-tag-cache` (região enam; id em `wrangler.jsonc`). A tabela do D1 é criada pelo próprio deploy.
 4. Secrets do Worker (Settings > Variables and Secrets, ou `npx wrangler secret put NOME`):
-   `SUPABASE_SERVICE_ROLE_KEY`, `CRON_SECRET`, `ANTHROPIC_API_KEY`, `SUNNE_SYS_API_TOKEN`,
+   `SUPABASE_SERVICE_ROLE_KEY`, `CRON_SECRET`, `ANTHROPIC_API_KEY`, `PII_PEPPER`, `SUNNE_SYS_API_TOKEN`,
+   `TCP_API_TOKEN`, `PIPEFACIL_API_TOKEN`,
    `TCP_API_TOKEN_MATCH`, `PIPEFACIL_API_TOKEN_MATCH`, `API4COM_API_TOKEN_SUNNE`, `PIPEFACIL_API_TOKEN_SUNNE`.
 
 ## Troca da Vercel (uma vez)
