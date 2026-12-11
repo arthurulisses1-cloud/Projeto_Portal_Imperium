@@ -46,11 +46,12 @@ import { buscarCompromissosDosTimesPace } from "@/lib/compromisso-pace";
 
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 
-export default async function MuralPage({
-  searchParams,
-}: {
-  searchParams: { ano?: string; mes?: string; lancado?: string; negocio?: string };
-}) {
+export default async function MuralPage(
+  props: {
+    searchParams: Promise<{ ano?: string; mes?: string; lancado?: string; negocio?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const supabase = await createClient();
 
   // Preview-aware: se o Diretor tá pré-visualizando como outra pessoa, o Mural
@@ -496,9 +497,9 @@ export default async function MuralPage({
             {MESES[mes - 1]}/{ano}
           </span>
           {!mesEhAtual && (
-            <a href="/" className="btn-outline px-2.5 py-1.5 text-xs">
+            <Link href="/" className="btn-outline px-2.5 py-1.5 text-xs">
               Mês atual
-            </a>
+            </Link>
           )}
           <a
             href={`/?ano=${mesSeguinte.ano}&mes=${mesSeguinte.mes}`}

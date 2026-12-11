@@ -39,7 +39,8 @@ function dataBR(iso: string) {
   return `${d}/${m}/${a}`;
 }
 
-export default async function ComissaoNegocioPage({ searchParams }: { searchParams: { negocio?: string; mes?: string } }) {
+export default async function ComissaoNegocioPage(props: { searchParams: Promise<{ negocio?: string; mes?: string }> }) {
+  const searchParams = await props.searchParams;
   const supabase = await createClient();
   // Pessoa "vista": respeita o "Ver como" do Diretor; só vê os negócios em que a pessoa está.
   const viewer = await getViewerContext(supabase);
@@ -65,7 +66,7 @@ export default async function ComissaoNegocioPage({ searchParams }: { searchPara
   // Fechamentos até outubro/2026 (inclusive) seguem o modelo antigo de comissão.
   if (ano * 100 + mes < 202611) redirect(`/comissao?ano=${ano}&mes=${mes}`);
 
-  const foco = negocioEmFoco(searchParams.negocio ?? cookies().get(COOKIE_NEGOCIO)?.value, visiveis);
+  const foco = negocioEmFoco(searchParams.negocio ?? (await cookies()).get(COOKIE_NEGOCIO)?.value, visiveis);
   const escolhidos = foco ? [foco] : visiveis;
   const dadosProprios = await buscarComissoesNegocios(supabase, ano, mes, escolhidos.map((n) => n.slug));
 

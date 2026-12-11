@@ -167,7 +167,8 @@ function Crest({ url, nome, corFallback }: { url?: string; nome: string; corFall
   );
 }
 
-export default async function VisaoDiariaPage({ searchParams }: { searchParams: { periodo?: string } }) {
+export default async function VisaoDiariaPage(props: { searchParams: Promise<{ periodo?: string }> }) {
+  const searchParams = await props.searchParams;
   const supabase = await createClient();
   const {
     data: { user },

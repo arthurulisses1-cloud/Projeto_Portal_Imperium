@@ -1,0 +1,12 @@
+# Variáveis do `npm run preview` (Wrangler local). Copie para .dev.vars; os valores são os mesmos do .env.local.
+NEXTJS_ENV=development
+SUPABASE_SERVICE_ROLE_KEY=
+CRON_SECRET=
+ANTHROPIC_API_KEY=
+SUNNE_SYS_API_TOKEN=
+TCP_API_TOKEN=
+PIPEFACIL_API_TOKEN=
+TCP_API_TOKEN_MATCH=
+PIPEFACIL_API_TOKEN_MATCH=
+API4COM_API_TOKEN_SUNNE=
+PIPEFACIL_API_TOKEN_SUNNE=

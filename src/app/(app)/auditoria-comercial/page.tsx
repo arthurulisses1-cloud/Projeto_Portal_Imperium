@@ -89,7 +89,8 @@ function passaFiltros(l: LeadAuditoria, f: Filtros, campoPessoa: "preVendas" | "
   return true;
 }
 
-export default async function AuditoriaComercialPage({ searchParams }: { searchParams: Params }) {
+export default async function AuditoriaComercialPage(props: { searchParams: Promise<Params> }) {
+  const searchParams = await props.searchParams;
   const supabase = await createClient();
   const {
     data: { user },
@@ -111,7 +112,7 @@ export default async function AuditoriaComercialPage({ searchParams }: { searchP
       </main>
     );
   }
-  const atual = negocioEmFoco(searchParams.negocio ?? cookies().get(COOKIE_NEGOCIO)?.value, visiveis) ?? visiveis[0];
+  const atual = negocioEmFoco(searchParams.negocio ?? (await cookies()).get(COOKIE_NEGOCIO)?.value, visiveis) ?? visiveis[0];
   const cor = NEGOCIO_COR[atual.slug] ?? "201 162 74";
   const hoje = hojeBR();
   const mesParam = /^\d{4}-\d{2}$/.test(searchParams.mes ?? "") ? searchParams.mes! : hoje.slice(0, 7);

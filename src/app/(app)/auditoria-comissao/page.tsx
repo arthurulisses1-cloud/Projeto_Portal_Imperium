@@ -167,7 +167,8 @@ function Caso({ caso, partes, ajustes, hoje, semTabela, registro, semRestante }:
 }
 
 /** Auditoria de comissão do Match Sales: as vendas do mês que fogem da regra básica, para explicar e corrigir. Só o Diretor. */
-export default async function AuditoriaComissaoPage({ searchParams }: { searchParams: { mes?: string } }) {
+export default async function AuditoriaComissaoPage(props: { searchParams: Promise<{ mes?: string }> }) {
+  const searchParams = await props.searchParams;
   const supabase = await createClient();
   const {
     data: { user },

@@ -78,11 +78,12 @@ type CampoAcumulavel = (typeof CAMPOS_ACUMULAVEIS)[number];
 
 type Pill = { label: string; href: string; ativo: boolean };
 
-export default async function PacePage({
-  searchParams,
-}: {
-  searchParams: { exercito?: string; tribo?: string; pessoa?: string; ano?: string; mes?: string };
-}) {
+export default async function PacePage(
+  props: {
+    searchParams: Promise<{ exercito?: string; tribo?: string; pessoa?: string; ano?: string; mes?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const supabase = await createClient();
   const {
     data: { user },

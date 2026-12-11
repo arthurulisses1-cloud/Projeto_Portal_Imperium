@@ -13,7 +13,16 @@ const nextConfig = {
     serverActions: {
       bodySizeLimit: "50mb",
     },
+    // Next 15 passou a buscar de novo toda tela dinâmica a cada navegação (staleTimes.dynamic = 0).
+    // Mantém os 30 s do Next 14: voltar a uma tela vista há pouco reaproveita a versão já carregada.
+    // Server Actions com revalidatePath continuam invalidando na hora.
+    staleTimes: {
+      dynamic: 30,
+    },
   },
 };
 
 export default nextConfig;
+
+// Bindings da Cloudflare (R2, D1) disponíveis também no `next dev`. Ver https://opennext.js.org/cloudflare
+import("@opennextjs/cloudflare").then((m) => m.initOpenNextCloudflareForDev());

@@ -77,7 +77,8 @@ async function LeadsFinance({ supabase, viewer }: { supabase: SupabaseClient; vi
   );
 }
 
-export default async function LeadsPage({ searchParams }: { searchParams: { visao?: string; legado?: string } }) {
+export default async function LeadsPage(props: { searchParams: Promise<{ visao?: string; legado?: string }> }) {
+  const searchParams = await props.searchParams;
   const supabase = await createClient();
   const viewer = await getViewerContext(supabase);
   if (!viewer) return null;

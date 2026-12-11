@@ -25,11 +25,12 @@ function moeda(v: number) {
   return v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
 }
 
-export default async function ProducaoPage({
-  searchParams,
-}: {
-  searchParams: { periodo?: string; visao?: string; de?: string; ate?: string };
-}) {
+export default async function ProducaoPage(
+  props: {
+    searchParams: Promise<{ periodo?: string; visao?: string; de?: string; ate?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   // "Personalizado" só vale de verdade com as duas datas preenchidas —
   // sem isso cai pro mês, igual ao default de sempre.
   const personalizadoValido =

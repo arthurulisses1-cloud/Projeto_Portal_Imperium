@@ -37,7 +37,8 @@ type Perfil = {
 type Negocio = { slug: string; nome: string; equipe_nome: string | null; equipe_bandeira: string | null; status: string; ordem: number | null };
 
 /** Meu Legado no modelo multinegócio: o time por negócio, produção do mês e dados de cadastro. */
-export default async function LegadoPage({ searchParams }: { searchParams: { filtro?: string; negocio?: string } }) {
+export default async function LegadoPage(props: { searchParams: Promise<{ filtro?: string; negocio?: string }> }) {
+  const searchParams = await props.searchParams;
   const supabase = await createClient();
   const {
     data: { user },

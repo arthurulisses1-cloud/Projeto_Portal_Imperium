@@ -12,7 +12,8 @@ export const dynamic = "force-dynamic";
 // Gestão à vista por negócio (pedido do Diretor, 02/12/2026): uma tela por negócio com o compromisso do dia de cada pessoa,
 // a produção do mês e os tops. Sem sidebar (como /tv); abre numa aba logada, em tela cheia. Alterna os negócios sozinha;
 // ?negocio=<slug> fixa um deles. Diretor e analistas (cada analista só nos negócios que enxerga).
-export default async function GestaoVistaPage({ searchParams }: { searchParams: { negocio?: string } }) {
+export default async function GestaoVistaPage(props: { searchParams: Promise<{ negocio?: string }> }) {
+  const searchParams = await props.searchParams;
   const supabase = await createClient();
   const {
     data: { user },

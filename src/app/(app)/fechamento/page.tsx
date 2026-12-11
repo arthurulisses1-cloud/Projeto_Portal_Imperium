@@ -12,7 +12,8 @@ function moeda(v: number) {
   return v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 2 });
 }
 
-export default async function FechamentoPage({ searchParams }: { searchParams: { ano?: string; mes?: string } }) {
+export default async function FechamentoPage(props: { searchParams: Promise<{ ano?: string; mes?: string }> }) {
+  const searchParams = await props.searchParams;
   const supabase = await createClient();
   const {
     data: { user },

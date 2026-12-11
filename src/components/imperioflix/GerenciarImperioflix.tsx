@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import {
@@ -16,6 +16,17 @@ import {
 import { RANK_ORDER } from "@/lib/carreira";
 import { RANK_LABELS } from "@/lib/labels";
 import type { Episodio, Serie } from "@/lib/imperioflix-util";
+
+/**
+ * Envia o formulário pelo onSubmit em vez de <form action>: o React 19 limpa os campos ao fim de toda
+ * ação de formulário, e aqui as ações tratam o erro na tela. Assim quem digitou não perde o que preencheu.
+ */
+function aoEnviar(acao: (fd: FormData) => void) {
+  return (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    acao(new FormData(e.currentTarget, (e.nativeEvent as SubmitEvent).submitter));
+  };
+}
 
 type Categoria = { value: string; label: string };
 
@@ -106,7 +117,7 @@ export function NovoModulo({ categorias }: { categorias: Categoria[] }) {
         {aberto ? "Cancelar" : "+ Novo módulo"}
       </button>
       {aberto && (
-        <form action={criar} className="space-y-3 rounded-xl border border-imperium-line bg-imperium-surface/80 p-5">
+        <form onSubmit={aoEnviar(criar)} className="space-y-3 rounded-xl border border-imperium-line bg-imperium-surface/80 p-5">
           <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-gold">Novo módulo</p>
           <CamposModulo categorias={categorias} />
           <div className="flex items-center gap-3">
@@ -277,7 +288,7 @@ export function GerenciarModulo({ modulo, categorias }: { modulo: Serie; categor
         <summary className="cursor-pointer px-4 py-3 text-sm text-stone-200">Configurações do módulo (título, capa, categoria, acesso)</summary>
         <form
           key={modulo.id + modulo.titulo}
-          action={(fd) => rodar(() => atualizarModulo(fd))}
+          onSubmit={aoEnviar((fd) => rodar(() => atualizarModulo(fd)))}
           className="space-y-3 border-t border-imperium-line p-4"
         >
           <input type="hidden" name="id" value={modulo.id} />
@@ -336,7 +347,7 @@ function confirm_(ep: Episodio, acao: (a: (fd: FormData) => Promise<void>, c: Re
 
 function FormEditarItem({ ep, onSalvar, pendente }: { ep: Episodio; onSalvar: (fd: FormData) => void; pendente: boolean }) {
   return (
-    <form action={onSalvar} className="space-y-3 border-t border-imperium-line p-3">
+    <form onSubmit={aoEnviar(onSalvar)} className="space-y-3 border-t border-imperium-line p-3">
       <input type="hidden" name="id" value={ep.id} />
       <Campo id={`ed-titulo-${ep.id}`} label="Título">
         <input id={`ed-titulo-${ep.id}`} name="titulo" required defaultValue={ep.titulo} className="input-imp text-sm" />
@@ -382,7 +393,7 @@ export function EditarAula({ episodio, ehModulo }: { episodio: Episodio; ehModul
   return (
     <details className="rounded-xl border border-gold/40 bg-imperium-surface/80">
       <summary className="cursor-pointer px-5 py-3 text-sm font-medium text-stone-100">Editar esta aula (vídeo e resumo)</summary>
-      <form action={salvar} className="space-y-3 border-t border-imperium-line p-5">
+      <form onSubmit={aoEnviar(salvar)} className="space-y-3 border-t border-imperium-line p-5">
         <input type="hidden" name="id" value={episodio.id} />
         {ehModulo && (
           <Campo id="aula-titulo" label="Título">

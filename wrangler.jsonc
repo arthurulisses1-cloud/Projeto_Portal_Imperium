@@ -1,0 +1,62 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "portal-imperium",
+	// worker.ts envolve o app gerado pelo OpenNext e acrescenta os Cron Triggers.
+	"main": "worker.ts",
+	"compatibility_date": "2026-12-01",
+	"compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+	"assets": {
+		"directory": ".open-next/assets",
+		"binding": "ASSETS"
+	},
+	"services": [
+		{
+			// Autorreferência: usada pela fila de revalidação do OpenNext e pelo cron para chamar as sincronizações.
+			"binding": "WORKER_SELF_REFERENCE",
+			"service": "portal-imperium"
+		}
+	],
+	"r2_buckets": [
+		{
+			// Dados do unstable_cache (Sunne, Api4com, Pipefácil). Ver open-next.config.ts.
+			"binding": "NEXT_INC_CACHE_R2_BUCKET",
+			"bucket_name": "portal-imperium-opennext-cache"
+		}
+	],
+	"d1_databases": [
+		{
+			// Quando cada tag/caminho foi invalidado (revalidateTag/revalidatePath). A tabela é criada no deploy.
+			"binding": "NEXT_TAG_CACHE_D1",
+			"database_name": "portal-imperium-tag-cache",
+			"database_id": "45ab05fb-a494-4c29-bf13-0735edb479ea"
+		}
+	],
+	"vars": {
+		// Liga os Cron Triggers ("1"). Ligado em 2026-12-11, quando a Vercel saiu do ar; o pg_cron antigo sai com a 0131.
+		"SYNC_AGENDADO": "1",
+		"PIPEFACIL_API_URL": "https://pipefacil-server.matchsales.com.br"
+	},
+	// Secrets (wrangler secret put): SUPABASE_SERVICE_ROLE_KEY, CRON_SECRET, ANTHROPIC_API_KEY, PII_PEPPER,
+	// SUNNE_SYS_API_TOKEN, TCP_API_TOKEN, PIPEFACIL_API_TOKEN, TCP_API_TOKEN_MATCH, PIPEFACIL_API_TOKEN_MATCH, API4COM_API_TOKEN_SUNNE,
+	// PIPEFACIL_API_TOKEN_SUNNE. As NEXT_PUBLIC_* entram no build: são variáveis do build no painel da Cloudflare.
+	// Não faça deploy a partir do computador: o OpenNext embute no Worker o que estiver no .env.local.
+	"triggers": {
+		// UTC. Ver src/lib/agendamento-sync.ts.
+		"crons": ["*/15 11-23 * * *", "*/30 * * * *"]
+	},
+	"limits": {
+		// Sincronizações e o Dashboard do Negócio fazem contas grandes (na Vercel: maxDuration 300). Exige o plano Workers Paid.
+		"cpu_ms": 300000,
+		// Chamadas externas (Supabase, Pipefácil, 3C Plus, Sunne) por requisição. A Vercel não tinha esse limite;
+		// o padrão da Cloudflare (10 mil) pode não bastar para a carga completa do histórico.
+		"subrequests": 50000
+	},
+	// Roda o Worker perto do Supabase, como a função da Vercel rodava numa região fixa. Sem isso, ele roda perto
+	// de quem acessa (Brasil) e cada consulta ao banco atravessa o continente: as telas fazem dezenas delas.
+	"placement": {
+		"mode": "smart"
+	},
+	"observability": {
+		"enabled": true
+	}
+}

@@ -7,7 +7,8 @@ import { hojeBR } from "@/lib/data-br";
 
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 
-export default async function ParceirosPage({ searchParams }: { searchParams: { ano?: string; mes?: string } }) {
+export default async function ParceirosPage(props: { searchParams: Promise<{ ano?: string; mes?: string }> }) {
+  const searchParams = await props.searchParams;
   const supabase = await createClient();
   const viewer = await getViewerContext(supabase);
   if (!viewer) return null;

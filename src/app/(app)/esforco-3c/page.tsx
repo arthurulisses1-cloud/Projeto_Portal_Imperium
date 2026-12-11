@@ -50,7 +50,8 @@ function tempo(s: number) {
   return h > 0 ? `${h}h${String(m).padStart(2, "0")}` : m > 0 ? `${m}min${ss ? ` ${ss}s` : ""}` : `${ss}s`;
 }
 
-export default async function Esforco3cPage({ searchParams }: { searchParams: Params }) {
+export default async function Esforco3cPage(props: { searchParams: Promise<Params> }) {
+  const searchParams = await props.searchParams;
   const supabase = await createClient();
   const {
     data: { user },
@@ -73,7 +74,7 @@ export default async function Esforco3cPage({ searchParams }: { searchParams: Pa
       </main>
     );
   }
-  const atual = negocioEmFoco(searchParams.negocio ?? cookies().get(COOKIE_NEGOCIO)?.value, visiveis) ?? visiveis[0];
+  const atual = negocioEmFoco(searchParams.negocio ?? (await cookies()).get(COOKIE_NEGOCIO)?.value, visiveis) ?? visiveis[0];
   const cor = NEGOCIO_COR[atual.slug] ?? "201 162 74";
   const hoje = hojeBR();
 

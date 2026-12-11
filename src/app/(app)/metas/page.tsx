@@ -15,11 +15,12 @@ function moeda(v: number) {
   return v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 }
 
-export default async function MetasPage({
-  searchParams,
-}: {
-  searchParams: { ano?: string; mes?: string };
-}) {
+export default async function MetasPage(
+  props: {
+    searchParams: Promise<{ ano?: string; mes?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const [anoHoje, mesHoje] = hojeBR().split("-").map(Number);
   const ano = Number(searchParams.ano) || anoHoje;
   const mes = Number(searchParams.mes) || mesHoje;

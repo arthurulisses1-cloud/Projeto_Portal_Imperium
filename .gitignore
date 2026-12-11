@@ -51,3 +51,9 @@ supabase/privado/
 
 # Documentação privada de integrações
 /Sunne-Partner-API-v1-2026-11-10.pdf
+
+# OpenNext / Cloudflare
+.open-next
+.wrangler
+.dev.vars*
+!.dev.vars.example
