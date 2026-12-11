@@ -82,7 +82,8 @@ function Tabela({ titulo, formato, linhas }: { titulo: string; formato: "num" | 
   );
 }
 
-export default async function RankingPage({ searchParams }: { searchParams: { ano?: string; mes?: string } }) {
+export default async function RankingPage(props: { searchParams: Promise<{ ano?: string; mes?: string }> }) {
+  const searchParams = await props.searchParams;
   const supabase = await createClient();
 
   // Sem filtro por role do perfil: líderes que entram como SDR ou Closer numa

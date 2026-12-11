@@ -13,7 +13,8 @@ function dataBr(d: string) {
 // Página da série (trilha ou módulo) no formato "título da Netflix" + visão
 // geral do curso (G4/Conquer): destaque com o botão de continuar, a lista de
 // aulas com status e, ao lado, sobre/progresso e outras séries parecidas.
-export default async function SeriePage({ params }: { params: { serieId: string } }) {
+export default async function SeriePage(props: { params: Promise<{ serieId: string }> }) {
+  const params = await props.params;
   const supabase = await createClient();
   const {
     data: { user },

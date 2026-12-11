@@ -9,7 +9,8 @@ function moeda(v: number) {
   return v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 2 });
 }
 
-export default async function ApurarCampanhaPage({ params }: { params: { id: string } }) {
+export default async function ApurarCampanhaPage(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const supabase = await createClient();
   const {
     data: { user },

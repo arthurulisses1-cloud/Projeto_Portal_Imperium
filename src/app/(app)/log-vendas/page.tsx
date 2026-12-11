@@ -53,7 +53,10 @@ function Linha({ v }: { v: VendaLog }) {
 }
 
 /** Log de Vendas: venda a venda, de qualquer época. Diretor e analistas (cada um nos negócios que pode ver). */
-export default async function LogVendasPage({ searchParams }: { searchParams: { empresa?: string; mes?: string; busca?: string } }) {
+export default async function LogVendasPage(
+  props: { searchParams: Promise<{ empresa?: string; mes?: string; busca?: string }> }
+) {
+  const searchParams = await props.searchParams;
   const supabase = await createClient();
   const {
     data: { user },

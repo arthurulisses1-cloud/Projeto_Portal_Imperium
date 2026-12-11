@@ -240,7 +240,10 @@ function CartaoPace({ n, ano, mes, aberto }: { n: PaceNegocio; ano: number; mes:
   );
 }
 
-export default async function PaceNegocioPage({ searchParams }: { searchParams: { negocio?: string; mes?: string; sdr?: string; pessoa?: string; meu?: string } }) {
+export default async function PaceNegocioPage(
+  props: { searchParams: Promise<{ negocio?: string; mes?: string; sdr?: string; pessoa?: string; meu?: string }> }
+) {
+  const searchParams = await props.searchParams;
   const supabase = await createClient();
   // Pessoa "vista": respeita o "Ver como" do Diretor.
   const viewer = await getViewerContext(supabase);
@@ -264,7 +267,7 @@ export default async function PaceNegocioPage({ searchParams }: { searchParams: 
   const ano = m ? Number(m[1]) : Number(hoje.slice(0, 4));
   const mes = m && Number(m[2]) >= 1 && Number(m[2]) <= 12 ? Number(m[2]) : Number(hoje.slice(5, 7));
 
-  const cookieStore = cookies();
+  const cookieStore = await cookies();
   // SDR sem negócio em foco abre direto no negócio em que é pré-vendas (a visão dele é individual).
   const foco =
     negocioEmFoco(searchParams.negocio ?? cookieStore.get(COOKIE_NEGOCIO)?.value, visiveis) ??

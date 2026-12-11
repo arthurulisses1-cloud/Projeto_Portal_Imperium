@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
-import { useFormState, useFormStatus } from "react-dom";
+import { useActionState, useEffect, useState, useTransition } from "react";
+import { useFormStatus } from "react-dom";
 import {
   aprovarVendaFinance,
   moverEtapaFinance,
@@ -75,7 +75,7 @@ function Modal({ titulo, onFechar, children }: { titulo: string; onFechar: () =>
 
 /** Roda a ação do formulário e fecha o modal quando dá certo; erro aparece no próprio formulário. */
 function useAcao(acao: (p: EstadoForm, f: FormData) => Promise<EstadoForm>, onOk: () => void) {
-  const [estado, executar] = useFormState(acao, {} as EstadoForm);
+  const [estado, executar] = useActionState(acao, {} as EstadoForm);
   useEffect(() => {
     if (estado.ok) onOk();
   }, [estado, onOk]);

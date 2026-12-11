@@ -15,7 +15,8 @@ function moeda(v: number) {
 const pct = (v: number, base: number) => (base > 0 ? Math.round((v / base) * 100) + "%" : "—");
 const pad = (n: number) => String(n).padStart(2, "0");
 
-export default async function DreNegociosPage({ searchParams }: { searchParams: { mes?: string } }) {
+export default async function DreNegociosPage(props: { searchParams: Promise<{ mes?: string }> }) {
+  const searchParams = await props.searchParams;
   const supabase = await createClient();
   const {
     data: { user },

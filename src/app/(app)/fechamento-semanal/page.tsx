@@ -47,11 +47,12 @@ function mesDe(dataISO: string): { inicio: string; fimExclusivo: string } {
   return { inicio, fimExclusivo: addMeses(inicio, 1) };
 }
 
-export default async function FechamentoSemanalPage({
-  searchParams,
-}: {
-  searchParams: { data?: string; visao?: string; exercito?: string };
-}) {
+export default async function FechamentoSemanalPage(
+  props: {
+    searchParams: Promise<{ data?: string; visao?: string; exercito?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const supabase = await createClient();
   const {
     data: { user },

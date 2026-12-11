@@ -81,11 +81,12 @@ function Barra({ valor, total, cor }: { valor: number; total: number; cor: strin
   );
 }
 
-export default async function NegocioDashboardPage({
-  searchParams,
-}: {
-  searchParams: { negocio?: string; mes?: string; visao?: string; recorte?: string; pvOut?: string; pvIn?: string; pvEv?: string };
-}) {
+export default async function NegocioDashboardPage(
+  props: {
+    searchParams: Promise<{ negocio?: string; mes?: string; visao?: string; recorte?: string; pvOut?: string; pvIn?: string; pvEv?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   // Visões do funil: qualificação (só Inbound) e recorte dos leads. Padrão: MQLs + todos os leads.
   const qualificacao: Qualificacao = searchParams.visao === "completo" || searchParams.visao === "nao_mql" ? searchParams.visao : "mql";
   const recorte: Recorte = searchParams.recorte === "mes" ? "mes" : "todos";
@@ -111,7 +112,7 @@ export default async function NegocioDashboardPage({
   const ano = m ? Number(m[1]) : Number(hoje.slice(0, 4));
   const mes = m && Number(m[2]) >= 1 && Number(m[2]) <= 12 ? Number(m[2]) : Number(hoje.slice(5, 7));
 
-  const atual = negocioEmFoco(searchParams.negocio ?? cookies().get(COOKIE_NEGOCIO)?.value, visiveis) ?? visiveis[0];
+  const atual = negocioEmFoco(searchParams.negocio ?? (await cookies()).get(COOKIE_NEGOCIO)?.value, visiveis) ?? visiveis[0];
   const dados = await buscarDashboardNegocio(supabase, atual.slug, ano, mes, hoje);
   if (!dados) redirect("/");
 

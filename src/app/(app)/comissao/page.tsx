@@ -33,11 +33,12 @@ function moeda(v: number) {
 
 const STATUS_LABELS: Record<string, string> = { aberto: "Aberta", resolvido: "Resolvida" };
 
-export default async function ComissaoPage({
-  searchParams,
-}: {
-  searchParams: { ano?: string; mes?: string };
-}) {
+export default async function ComissaoPage(
+  props: {
+    searchParams: Promise<{ ano?: string; mes?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const supabase = await createClient();
   const viewer = await getViewerContext(supabase);
   if (!viewer) return null;

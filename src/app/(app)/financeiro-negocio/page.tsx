@@ -17,7 +17,8 @@ function mesAnterior(ano: number, mes: number) {
   return mes === 1 ? { ano: ano - 1, mes: 12 } : { ano, mes: mes - 1 };
 }
 
-export default async function FinanceiroNegocioPage({ searchParams }: { searchParams: { mes?: string } }) {
+export default async function FinanceiroNegocioPage(props: { searchParams: Promise<{ mes?: string }> }) {
+  const searchParams = await props.searchParams;
   const supabase = await createClient();
   const {
     data: { user },

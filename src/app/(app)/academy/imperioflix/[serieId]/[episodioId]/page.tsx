@@ -8,7 +8,8 @@ import type { Recurso } from "@/components/imperioflix/MateriaisPainel";
 
 // Página da aula (padrão G4/Conquer): player grande com a lista de aulas ao
 // lado, abas Visão geral / Materiais / Comentários e navegação entre aulas.
-export default async function AulaPage({ params }: { params: { serieId: string; episodioId: string } }) {
+export default async function AulaPage(props: { params: Promise<{ serieId: string; episodioId: string }> }) {
+  const params = await props.params;
   const supabase = await createClient();
   const {
     data: { user },

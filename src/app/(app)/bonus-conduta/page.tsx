@@ -12,7 +12,8 @@ const MESES = ["", "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "
 const pad = (n: number) => String(n).padStart(2, "0");
 
 /** Fechamento do Auxílio Transporte: quem recebe os R$ 200 do fixo fechado no mês, condicionado à aprovação da direção. Só o Diretor. */
-export default async function BonusCondutaPage({ searchParams }: { searchParams: { mes?: string } }) {
+export default async function BonusCondutaPage(props: { searchParams: Promise<{ mes?: string }> }) {
+  const searchParams = await props.searchParams;
   const supabase = await createClient();
   const {
     data: { user },

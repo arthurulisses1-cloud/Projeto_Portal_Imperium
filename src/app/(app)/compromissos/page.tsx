@@ -77,11 +77,12 @@ function TotaisResumo({ t }: { t: Totais }) {
   );
 }
 
-export default async function CompromissosPage({
-  searchParams,
-}: {
-  searchParams: { inicio?: string; fim?: string };
-}) {
+export default async function CompromissosPage(
+  props: {
+    searchParams: Promise<{ inicio?: string; fim?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const supabase = await createClient();
   const {
     data: { user },

@@ -16,11 +16,12 @@ function dataCurta(iso: string) {
   return `${d}/${m}`;
 }
 
-export default async function LancarVendasPage({
-  searchParams,
-}: {
-  searchParams: { negocio?: string; ok?: string; editar?: string; editado?: string };
-}) {
+export default async function LancarVendasPage(
+  props: {
+    searchParams: Promise<{ negocio?: string; ok?: string; editar?: string; editado?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const supabase = await createClient();
   const {
     data: { user },

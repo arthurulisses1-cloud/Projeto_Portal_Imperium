@@ -19,11 +19,12 @@ function moeda(v: number) {
   return v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
 }
 
-export default async function TriboPage({
-  searchParams,
-}: {
-  searchParams: { membro?: string };
-}) {
+export default async function TriboPage(
+  props: {
+    searchParams: Promise<{ membro?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const supabase = await createClient();
   const viewer = await getViewerContext(supabase);
   if (!viewer) return null;
